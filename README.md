@@ -9,7 +9,7 @@ Cada obra pode ter 7 disciplinas, na ordem: **Arquitetônico → Fachada → Lay
 Arquitetônico, Fachada, Layout e Comunicação visual têm um passo a passo inicial genérico (terminando em gerar PDF e enviar no grupo e no Drive), que pode ser ajustado em `app.js`.
 
 1. **Climatização**
-   - quantidade de ar calculada **automaticamente**: área de venda ÷ (57000/700), com duas casas decimais (sugere o nº de equipamentos arredondando para cima, que pode ser alterado);
+   - quantidade de ar calculada **automaticamente**: área de venda ÷ (57000/700), com duas casas decimais. As máquinas são sugeridas pela parte decimal: até 0,29 mantém as de 57.000 BTU (5,2 → 5 × 57.000); de 0,30 a 0,70 acrescenta uma de 36.000 BTU (5,5 → 5 × 57.000 + 1 × 36.000); acima de 0,70 arredonda para mais (5,8 → 6 × 57.000). As quantidades podem ser alteradas em cada projeto;
    - distribuição dos equipamentos (avanço, painel de TVs) → cotar centro e ponto de dreno → gerar PDF → enviar no grupo e no Drive.
 2. **Prevenção**
    - tipo de projeto definido **automaticamente** pela área total e pelo estado, para a ocupação C-1 do Corpo de Bombeiros: acima do limite da UF é *completo (com hidrante)*, até o limite é *simplificado*. Os limites por estado ficam em **Dados** (estados da Gazin: AC, AM, PA, RO, MT, GO, TO, MS, MG e RS; padrão 750 m², ajuste conforme a norma do Corpo de Bombeiros de cada estado). Também é possível definir manualmente em cada projeto;

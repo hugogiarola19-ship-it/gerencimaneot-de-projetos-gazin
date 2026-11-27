@@ -106,7 +106,7 @@ const DISCIPLINAS = {
     dependeLayout: true,
     cor: 'var(--c-climatizacao)',
     passos: [
-      { id: 'calculo', nome: 'Calcular quantidade de ar (área de venda ÷ 57000/700)' },
+      { id: 'calculo', nome: 'Calcular quantidade de ar (área de venda ÷ 57000/700) e definir as máquinas de 57.000 / 36.000 BTU' },
       { id: 'distribuicao', nome: 'Distribuir equipamentos no prédio (avanço, painel de TVs)' },
       { id: 'dreno', nome: 'Cotar centro e ponto de dreno' },
       PASSO_PDF, PASSO_ENVIO
@@ -210,7 +210,7 @@ function normalizarEstado(s) {
 
 function novaDisciplina(ativa = true) {
   return { ativa, etapa: 0, prazo: '', responsavel: '', valor: '', revisao: 0, feitos: [], notas: '', entregueEm: '',
-    equipamentos: '', classificacao: 'auto', circuitosAr: '' };
+    equipamentos: '', equipamentos36: '', classificacao: 'auto', circuitosAr: '' };
 }
 
 function normalizarProjeto(p) {
@@ -300,12 +300,37 @@ function qtdAr(p) {
   return a > 0 ? Math.round((a / FATOR_AR) * 100) / 100 : null;
 }
 
-/* Número de equipamentos adotado: valor informado ou a quantidade de ar arredondada para cima */
+/* Máquinas sugeridas pela parte decimal da quantidade de ar:
+   até 0,29 mantém as máquinas de 57.000 BTU; de 0,30 a 0,70 acrescenta uma de 36.000 BTU;
+   acima de 0,70 arredonda para mais uma de 57.000 BTU. Ex.: 5,2 → 5×57; 5,5 → 5×57 + 1×36; 5,8 → 6×57 */
+function maquinasSugeridas(q) {
+  if (!q) return { m57: 0, m36: 0 };
+  const inteiro = Math.floor(q + 1e-9);
+  const centesimos = Math.round((q - inteiro) * 100);
+  if (centesimos > 70) return { m57: inteiro + 1, m36: 0 };
+  if (centesimos >= 30) return { m57: inteiro, m36: 1 };
+  return inteiro > 0 ? { m57: inteiro, m36: 0 } : { m57: 0, m36: 1 };
+}
+
+/* Máquinas adotadas: valor informado em cada campo ou, em branco, o sugerido */
+function maquinasAr(p) {
+  const s = maquinasSugeridas(qtdAr(p));
+  const d = p.disciplinas.climatizacao;
+  const valor = (v, auto) => (v === '' || v == null || isNaN(parseInt(v, 10))) ? auto : Math.max(0, parseInt(v, 10));
+  return { m57: valor(d.equipamentos, s.m57), m36: valor(d.equipamentos36, s.m36) };
+}
+
+function textoMaquinas({ m57, m36 }) {
+  const partes = [];
+  if (m57) partes.push(`${m57} × 57.000`);
+  if (m36) partes.push(`${m36} × 36.000`);
+  return partes.length ? partes.join(' + ') + ' BTU' : 'nenhuma máquina';
+}
+
+/* Total de máquinas (cada uma tem o seu circuito de ar no elétrico) */
 function equipamentosAr(p) {
-  const n = parseInt(p.disciplinas.climatizacao.equipamentos, 10);
-  if (n > 0) return n;
-  const q = qtdAr(p);
-  return q ? Math.ceil(q) : 0;
+  const m = maquinasAr(p);
+  return m.m57 + m.m36;
 }
 
 /* Limite confirmado = valor salvo na aba Dados; sem ele vale o padrão de 750 m², ainda a confirmar */
@@ -682,7 +707,7 @@ function csv(linhas) {
 
 function exportarCSV() {
   const cab = ['Código', 'Unidade', 'Tipo', 'Cidade', 'UF', 'Área total (m²)', 'Área de venda (m²)', 'Layout recebido', 'Status do projeto',
-    'Qtd. de ar', 'Equipamentos', 'Prevenção', 'Disciplina', 'Etapa', 'Passos feitos', 'Progresso (%)', 'Responsável', 'Prazo',
+    'Qtd. de ar', 'Máquinas 57.000 BTU', 'Máquinas 36.000 BTU', 'Prevenção', 'Disciplina', 'Etapa', 'Passos feitos', 'Progresso (%)', 'Responsável', 'Prazo',
     'Situação do prazo', 'Revisão', 'Entregue em', 'Valor (R$)'];
   const linhas = itens().map(({ p, id, d }) => {
     const n = diasAte(d.prazo);
@@ -690,7 +715,7 @@ function exportarCSV() {
     const sit = d.etapa === ULTIMA_ETAPA ? 'Entregue' : !d.prazo ? 'Sem prazo' : n < 0 ? `Atrasado ${-n} dias` : `Faltam ${n} dias`;
     const q = qtdAr(p);
     return [p.codigo, p.nome, p.tipo, p.cidade, p.uf, p.areaTotal, p.areaVenda, fmtData(p.layout), p.status,
-      q === null ? '' : num2.format(q), equipamentosAr(p) || '', nomePrevencao(tipoPrevencao(p)),
+      q === null ? '' : num2.format(q), maquinasAr(p).m57, maquinasAr(p).m36, nomePrevencao(tipoPrevencao(p)),
       DISCIPLINAS[id].nome, ETAPAS[d.etapa].nome, `${feitos}/${total}`, progresso(p, id), d.responsavel, fmtData(d.prazo), sit,
       'R' + String(d.revisao).padStart(2, '0'), fmtData(d.entregueEm), String(d.valor || '').replace('.', ',')];
   });
@@ -762,7 +787,8 @@ function renderDisciplinasForm() {
   }).join('');
 
   const extras = {
-    climatizacao: d => `<label>Equipamentos adotados<input type="number" min="0" data-f="equipamentos" value="${esc(d.equipamentos)}" data-auto="equipamentos"></label>`,
+    climatizacao: d => `<label>Máquinas 57.000 BTU<input type="number" min="0" data-f="equipamentos" value="${esc(d.equipamentos)}" data-auto="m57"></label>
+      <label>Máquinas 36.000 BTU<input type="number" min="0" data-f="equipamentos36" value="${esc(d.equipamentos36)}" data-auto="m36"></label>`,
     prevencao: d => `<label class="span-2">Classificação<select data-f="classificacao">
         <option value="auto" ${d.classificacao === 'auto' ? 'selected' : ''}>Automática (área total × limite da UF)</option>
         <option value="completo" ${d.classificacao === 'completo' ? 'selected' : ''}>Completo (com hidrante)</option>
@@ -822,6 +848,8 @@ function atualizarCalculos() {
   const p = editando;
   const q = qtdAr(p);
   const equip = equipamentosAr(p);
+  const maq = maquinasAr(p);
+  const sug = maquinasSugeridas(q);
   const tipo = tipoPrevencao(p);
   const circ = gerarCircuitos(p);
   const nAr = circuitosArDe(p);
@@ -830,7 +858,7 @@ function atualizarCalculos() {
   $('#resumo').innerHTML = `
     <div class="res" style="--cor:var(--c-climatizacao)"><small>Climatização · quantidade de ar</small>
       <strong>${q === null ? '—' : num2.format(q)}</strong>
-      <span>${q === null ? 'Informe a área de venda' : `${num0.format(p.areaVenda)} m² ÷ (57000/700) → ${equip} equipamento(s)`}</span></div>
+      <span>${q === null ? 'Informe a área de venda' : `${num0.format(p.areaVenda)} m² ÷ (57000/700) → ${textoMaquinas(maq)}`}</span></div>
     <div class="res" style="--cor:var(--c-prevencao)"><small>Prevenção · ocupação ${OCUPACAO}</small>
       <strong>${tipo ? nomePrevencao(tipo) : '—'}</strong>
       <span>${p.disciplinas.prevencao.classificacao !== 'auto' ? 'Definido manualmente'
@@ -839,8 +867,10 @@ function atualizarCalculos() {
       <strong>${circ.length} circuitos</strong>
       <span>${nAr} circuito(s) de ar${p.disciplinas.eletrico.circuitosAr === '' ? ' (da climatização)' : ''}</span></div>`;
 
-  const inpEquip = $('[data-auto="equipamentos"]');
-  if (inpEquip) inpEquip.placeholder = q === null ? 'auto' : `auto: ${q === null ? '' : Math.ceil(q)}`;
+  const inp57 = $('[data-auto="m57"]');
+  if (inp57) inp57.placeholder = q === null ? 'auto' : `auto: ${sug.m57}`;
+  const inp36 = $('[data-auto="m36"]');
+  if (inp36) inp36.placeholder = q === null ? 'auto' : `auto: ${sug.m36}`;
   const inpCirc = $('[data-auto="circuitosAr"]');
   if (inpCirc) inpCirc.placeholder = `auto: ${equip}`;
 
