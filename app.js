@@ -221,7 +221,7 @@ function normalizarEstado(s) {
 
 function novaDisciplina(ativa = true) {
   return { ativa, etapa: 0, prazo: '', responsavel: '', valor: '', revisao: 0, feitos: [], notas: '', entregueEm: '',
-    equipamentos: '', equipamentos36: '', classificacao: 'auto', circuitosAr: '' };
+    equipamentos: '', equipamentos36: '', classificacao: 'auto', circuitosAr: '', tempo: { sessoes: [], rodando: null } };
 }
 
 function normalizarProjeto(p) {
@@ -241,6 +241,11 @@ function normalizarProjeto(p) {
     const d = { ...novaDisciplina(false), ...(p.disciplinas?.[id] || {}) };
     d.etapa = Math.min(Math.max(+d.etapa || 0, 0), ULTIMA_ETAPA);
     d.feitos = Array.isArray(d.feitos) ? d.feitos.filter(f => typeof f === 'string') : [];
+    const t = d.tempo && typeof d.tempo === 'object' ? d.tempo : {};
+    d.tempo = {
+      sessoes: (Array.isArray(t.sessoes) ? t.sessoes : []).filter(s => s && !isNaN(Date.parse(s.ini)) && !isNaN(Date.parse(s.fim))),
+      rodando: typeof t.rodando === 'string' && !isNaN(Date.parse(t.rodando)) ? t.rodando : null
+    };
     proj.disciplinas[id] = d;
   });
   return proj;
@@ -469,7 +474,7 @@ function mostrar(view) {
 }
 
 function render() {
-  ({ painel: renderPainel, projetos: renderProjetos, quadro: renderQuadro, prazos: renderPrazos, dados: renderDados })[viewAtual]();
+  ({ painel: renderPainel, projetos: renderProjetos, quadro: renderQuadro, prazos: renderPrazos, relatorio: renderRelatorio, dados: renderDados })[viewAtual]();
 }
 
 /* =========================================================
@@ -618,7 +623,8 @@ function renderQuadro() {
         <div class="meta"><span>${DISCIPLINAS[id].nome}</span>${p.uf ? `<span>· ${esc(p.cidade)}/${esc(p.uf)}</span>` : ''}
           ${p.status === 'Pausado' ? '<span class="tag st-Pausado">pausado</span>' : ''}</div>
         <div class="bar fina"><span style="width:${progresso(p, id)}%;background:${DISCIPLINAS[id].cor}"></span></div>
-        <div class="meta">${tagPrazo(p, d)}<span class="tag">✓ ${feitos}/${total}</span></div>
+        <div class="meta">${tagPrazo(p, d)}<span class="tag">✓ ${feitos}/${total}</span>${msNoPeriodo(d) > 0 || d.tempo.rodando
+          ? `<span class="tag crono-tag${d.tempo.rodando ? ' rodando' : ''}" data-crono-curto="${p.id}:${id}">⏱ ${fmtHoras(msNoPeriodo(d))}</span>` : ''}</div>
       </div>`;
       }).join('')}
     </div>`;
@@ -825,6 +831,7 @@ function renderDisciplinasForm() {
   $('#disc-panels').innerHTML = equipe + '<p class="empty" id="sem-disciplinas" hidden>Marque acima os projetos inclusos nesta obra.</p>' + DISC_IDS.map(id => {
     const cfg = DISCIPLINAS[id], d = editando.disciplinas[id];
     return `<div class="disc-panel ${id === discAtiva ? 'active' : ''} ${d.ativa ? '' : 'off'}" data-panel="${id}">
+      ${htmlCronometro(id)}
       <div class="disc-campos">
         <div class="grid-form">
           <label class="span-2">Etapa<select data-f="etapa">${ETAPAS.map((e, i) =>
@@ -945,6 +952,7 @@ function salvarProjeto() {
   ajustarProjeto(editando);
 
   if (antigo) {
+    DISC_IDS.forEach(id => { editando.disciplinas[id].tempo = structuredClone(antigo.disciplinas[id].tempo); });
     if (!antigo.layout && editando.layout) registrar(editando, `Layout recebido em ${fmtData(editando.layout)}`);
     DISC_IDS.forEach(id => {
       const a = antigo.disciplinas[id], n = editando.disciplinas[id];
@@ -1021,8 +1029,370 @@ function ligarModal() {
 }
 
 /* =========================================================
+   Cronômetro (um por projeto e disciplina; nunca é zerado)
+   ========================================================= */
+
+/* Tempo (ms) das sessões dentro do período [ini, fim], incluindo a sessão em andamento */
+function msNoPeriodo(d, ini = -Infinity, fim = Infinity) {
+  let ms = 0;
+  const soma = (a, b) => {
+    const x = Math.max(a, ini), y = Math.min(b, fim);
+    if (y > x) ms += y - x;
+  };
+  d.tempo.sessoes.forEach(s => soma(Date.parse(s.ini), Date.parse(s.fim)));
+  if (d.tempo.rodando) soma(Date.parse(d.tempo.rodando), Date.now());
+  return ms;
+}
+
+function fmtCrono(ms) {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function fmtHoras(ms) {
+  const min = Math.round(ms / 60000);
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`;
+}
+
+function cronometroRodando() {
+  for (const p of state.projetos) {
+    for (const id of DISC_IDS) if (p.disciplinas[id].tempo.rodando) return { p, id, d: p.disciplinas[id] };
+  }
+  return null;
+}
+
+function pausarSessao(d) {
+  d.tempo.sessoes.push({ ini: d.tempo.rodando, fim: new Date().toISOString() });
+  d.tempo.rodando = null;
+}
+
+/* Mantém a cópia em edição igual ao que está salvo */
+function espelharTempo(p, id) {
+  if (editando && editando.id === p.id) editando.disciplinas[id].tempo = structuredClone(p.disciplinas[id].tempo);
+}
+
+/* Inicia ou pausa; ao iniciar um, o que estava rodando é pausado (uma pessoa trabalha em um projeto por vez) */
+function alternarCronometro(projId, id) {
+  const p = state.projetos.find(x => x.id === projId);
+  if (!p) return;
+  const d = p.disciplinas[id];
+  if (d.tempo.rodando) {
+    pausarSessao(d);
+  } else {
+    const outro = cronometroRodando();
+    if (outro) {
+      pausarSessao(outro.d);
+      espelharTempo(outro.p, outro.id);
+      toast(`Pausado: ${outro.p.codigo || outro.p.nome} · ${DISCIPLINAS[outro.id].nome}`);
+    }
+    d.tempo.rodando = new Date().toISOString();
+  }
+  espelharTempo(p, id);
+  salvar();
+  atualizarCronometros();
+}
+
+/* Lança minutos esquecidos (soma ao total; nunca subtrai) */
+function lancarTempo(projId, id, minutos) {
+  const p = state.projetos.find(x => x.id === projId);
+  if (!p || !(minutos > 0)) return;
+  const fim = new Date();
+  const ini = new Date(fim.getTime() - minutos * 60000);
+  p.disciplinas[id].tempo.sessoes.push({ ini: ini.toISOString(), fim: fim.toISOString(), manual: true });
+  const texto = `${DISCIPLINAS[id].nome}: ${minutos} min lançados no cronômetro`;
+  registrar(p, texto);
+  if (editando && editando.id === p.id) registrar(editando, texto);
+  espelharTempo(p, id);
+  salvar();
+  atualizarCronometros();
+  renderHistorico();
+  toast(`${minutos} min lançados.`);
+}
+
+function htmlCronometro(id) {
+  const salvo = state.projetos.some(p => p.id === editando.id);
+  const chave = `${editando.id}:${id}`;
+  return `<div class="crono" data-crono-box="${chave}">
+    <div class="crono-tempo" data-crono="${chave}">${fmtCrono(msNoPeriodo(editando.disciplinas[id]))}</div>
+    <div class="crono-info"><small>Tempo total, todas as versões</small><small data-crono-semana="${chave}"></small></div>
+    ${salvo ? `<button type="button" class="btn crono-btn" data-crono-toggle="${id}">▶ Iniciar</button>
+      <details class="crono-manual"><summary>Lançar tempo</summary>
+        <input type="number" min="1" step="1" placeholder="min" data-crono-min="${id}" aria-label="Minutos a lançar">
+        <button type="button" class="btn sm" data-crono-lancar="${id}">Adicionar</button></details>`
+      : '<small class="hint">Salve o projeto para usar o cronômetro.</small>'}
+  </div>`;
+}
+
+function semanaDe(data = new Date()) {
+  const seg = new Date(data.getFullYear(), data.getMonth(), data.getDate() - ((data.getDay() + 6) % 7));
+  const sex = new Date(seg.getFullYear(), seg.getMonth(), seg.getDate() + 4);
+  return { ini: isoLocal(seg).slice(0, 10), fim: isoLocal(sex).slice(0, 10) };
+}
+
+/* Atualiza todos os mostradores (chamado a cada segundo) */
+function atualizarCronometros() {
+  const { ini } = semanaDe();
+  const inicioSemana = Date.parse(ini + 'T00:00:00');
+  const achar = chave => {
+    const [pid, id] = chave.split(':');
+    const p = state.projetos.find(x => x.id === pid);
+    return p ? { p, d: p.disciplinas[id] } : null;
+  };
+  $$('[data-crono]').forEach(el => {
+    const x = achar(el.dataset.crono);
+    if (!x) return;
+    el.textContent = fmtCrono(msNoPeriodo(x.d));
+    el.closest('.crono').classList.toggle('rodando', !!x.d.tempo.rodando);
+    const btn = el.closest('.crono').querySelector('[data-crono-toggle]');
+    if (btn) btn.textContent = x.d.tempo.rodando ? '⏸ Pausar' : '▶ Iniciar';
+  });
+  $$('[data-crono-semana]').forEach(el => {
+    const x = achar(el.dataset.cronoSemana);
+    if (x) el.textContent = `Esta semana: ${fmtHoras(msNoPeriodo(x.d, inicioSemana))}`;
+  });
+  $$('[data-crono-curto]').forEach(el => {
+    const x = achar(el.dataset.cronoCurto);
+    if (x) el.textContent = `⏱ ${fmtHoras(msNoPeriodo(x.d))}`;
+  });
+  const r = cronometroRodando();
+  const topo = $('#crono-topo');
+  topo.hidden = !r;
+  if (r) {
+    topo.dataset.open = r.p.id;
+    topo.dataset.disc = r.id;
+    topo.textContent = `⏱ ${r.p.codigo || r.p.nome} · ${DISCIPLINAS[r.id].nome}  ${fmtCrono(msNoPeriodo(r.d))}`;
+  }
+}
+
+/* =========================================================
+   Relatório semanal (apresentação para o gerente)
+   ========================================================= */
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+// Ordem e nomes iguais aos da apresentação de indicadores da equipe
+const RELATORIO = [
+  { id: 'arquitetonico', titulo: 'PROJETO ARQUITETÔNICO', coluna: 'Projeto Arquitetônico', qtd: 'projetos', media: 'Projeto Arquitetônico' },
+  { id: 'fachada', titulo: 'FACHADAS', coluna: 'Fachada', qtd: 'fachadas', media: 'Projeto de Fachadas' },
+  { id: 'layout', titulo: 'LAYOUT', coluna: 'Layout', qtd: 'layouts', media: 'Projeto de Layout' },
+  { id: 'comunicacao', titulo: 'COMUNICAÇÃO VISUAL', coluna: 'Comunicação Visual', qtd: 'CV', media: 'Projeto de Comunicação Visual', simples: true },
+  { id: 'eletrico', titulo: 'PROJETO ELÉTRICO', coluna: 'Projeto Elétrico', qtd: 'projeto elétrico', media: 'Projeto Elétrico' },
+  { id: 'climatizacao', titulo: 'PROJETO DE CLIMATIZAÇÃO', coluna: 'Projeto Climatização', qtd: 'Projeto de climatização', media: 'Projeto de Climatização' },
+  { id: 'prevencao', titulo: 'PROJETO DE PREVENÇÃO DE INCÊNDIOS', coluna: 'PPCIP', qtd: 'PPCIP', media: 'Projeto de Prevenção de Incêndio' }
+];
+
+const relExcluidos = new Set();   // linhas desmarcadas na pré-visualização
+let relTituloEditado = false;
+
+function tituloSemana(ini, fim) {
+  const a = new Date(ini + 'T00:00:00'), b = new Date(fim + 'T00:00:00');
+  const n = Math.floor((a.getDate() - 1) / 7) + 1;
+  return `${MESES[a.getMonth()].toUpperCase()} [SEMANA ${String(n).padStart(2, '0')} de ${a.getDate()} a ${b.getDate()}]`;
+}
+
+function nomeFilial(p) {
+  const local = [p.codigo, p.cidade].filter(Boolean).join(' ');
+  return (local || p.nome) + (p.uf ? ' - ' + p.uf : '');
+}
+
+function pct(v) {
+  const x = Math.round(v * 10000) / 100;
+  return (Number.isInteger(x) ? x : num2.format(x)) + '%';
+}
+
+function media(vals) {
+  const v = vals.filter(x => x !== null && !isNaN(x));
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+
+function dadosRelatorio() {
+  const ini = $('#r-ini').value, fim = $('#r-fim').value;
+  const a = Date.parse(ini + 'T00:00:00'), b = Date.parse(fim + 'T23:59:59.999');
+  return RELATORIO.map(cfg => {
+    const todas = state.projetos.filter(p => p.status !== 'Cancelado' && p.disciplinas[cfg.id].ativa).map(p => {
+      const d = p.disciplinas[cfg.id];
+      const semana = msNoPeriodo(d, a, b);
+      const entregue = d.entregueEm && d.entregueEm >= ini && d.entregueEm <= fim;
+      if (!(semana >= 60000 || entregue)) return null;   // pelo menos 1 minuto no período, ou entregue nele
+      const versoes = (+d.revisao || 0) + 1;
+      const minutos = Math.round(msNoPeriodo(d) / 60000);
+      const area = parseFloat(p.areaVenda) > 0 ? parseFloat(p.areaVenda) : null;
+      return {
+        chave: `${p.id}:${cfg.id}`, p, d, filial: nomeFilial(p), versoes, area, minutos,
+        minM2: area ? minutos / area : null, taxa: 1 / versoes, semanaMin: Math.round(semana / 60000)
+      };
+    }).filter(Boolean);
+    const linhas = todas.filter(l => !relExcluidos.has(l.chave));
+    const total = linhas.length ? {
+      versoes: media(linhas.map(l => l.versoes)), minutos: media(linhas.map(l => l.minutos)),
+      minM2: media(linhas.map(l => l.minM2)), taxa: media(linhas.map(l => l.taxa))
+    } : null;
+    return { cfg, todas, linhas, total };
+  });
+}
+
+function colunasRelatorio(cfg) {
+  return cfg.simples
+    ? ['Filiais', cfg.coluna, 'Versões', 'Prazo de entrega', 'Taxa de assertividade']
+    : ['Filiais', cfg.coluna, 'Versões', 'M² (Área de venda)', 'Média de minutos (todas as versões)', 'Média de minutos por m²', 'Taxa de assertividade'];
+}
+
+function valoresLinha(cfg, l) {
+  return cfg.simples
+    ? [l.filial, 'Sim', String(l.versoes), l.d.prazo ? fmtData(l.d.prazo) : '-', pct(l.taxa)]
+    : [l.filial, 'Sim', String(l.versoes), l.area ? num2.format(l.area) : '-', String(l.minutos), l.minM2 === null ? '-' : num2.format(l.minM2), pct(l.taxa)];
+}
+
+function valoresTotal(cfg, t) {
+  if (!t) return cfg.simples ? ['Total', '-', '-', '-', '-'] : ['Total', '-', '-', '-', '-', '-', '-'];
+  return cfg.simples
+    ? ['Total', '-', num2.format(t.versoes), '-', pct(t.taxa)]
+    : ['Total', '-', num2.format(t.versoes), '-', num2.format(t.minutos), t.minM2 === null ? '-' : num2.format(t.minM2), pct(t.taxa)];
+}
+
+function textoQuantidade(cfg, n) {
+  return `Quantidade de ${cfg.qtd}: ${String(n).padStart(2, '0')} ${n === 1 ? 'projeto' : 'projetos'}`;
+}
+
+function renderRelatorio() {
+  if (!$('#r-ini').value) {
+    const s = semanaDe();
+    $('#r-ini').value = s.ini;
+    $('#r-fim').value = s.fim;
+  }
+  if (!relTituloEditado) $('#r-titulo').value = tituloSemana($('#r-ini').value, $('#r-fim').value);
+  $('#r-aviso').hidden = window.self === window.top;
+
+  const dados = dadosRelatorio();
+  const meta = (parseFloat($('#r-meta').value) || 0) / 100;
+  const geral = media(dados.map(x => x.total ? x.total.taxa : null));
+
+  $('#rel-previa').innerHTML = dados.map(({ cfg, todas, linhas, total }, i) => `
+    <div class="card rel-sec">
+      <div class="rel-cab"><h2>${i + 1}. ${cfg.titulo}</h2>${total ? `<span class="tag ${total.taxa >= meta ? 'ok' : 'atrasado'}">${pct(total.taxa)} · meta ${pct(meta)}</span>` : ''}</div>
+      <div class="table-wrap"><table class="table mini rel-tab">
+        <thead><tr><th></th>${colunasRelatorio(cfg).map(c => `<th>${c}</th>`).join('')}<th>Nesta semana</th></tr></thead>
+        <tbody>${todas.length ? todas.map(l => `<tr class="${relExcluidos.has(l.chave) ? 'excluida' : ''}">
+            <td><input type="checkbox" data-rel="${l.chave}" ${relExcluidos.has(l.chave) ? '' : 'checked'} aria-label="Incluir na apresentação"></td>
+            ${valoresLinha(cfg, l).map(v => `<td>${esc(v)}</td>`).join('')}<td>${l.semanaMin} min</td></tr>`).join('')
+          : `<tr><td></td><td colspan="${colunasRelatorio(cfg).length + 1}" class="hint">Nenhum projeto no período.</td></tr>`}
+          <tr class="total"><td></td>${valoresTotal(cfg, total).map(v => `<td>${v}</td>`).join('')}<td></td></tr>
+        </tbody></table></div>
+      <p class="hint rel-qtd">${textoQuantidade(cfg, linhas.length)}</p>
+    </div>`).join('') + `
+    <div class="card rel-sec">
+      <div class="rel-cab"><h2>MÉDIA GERAL</h2>${geral !== null ? `<span class="tag ${geral >= meta ? 'ok' : 'atrasado'}">${pct(geral)}</span>` : ''}</div>
+      <table class="table mini rel-tab rel-media"><thead><tr><th>Projetos</th><th>Médias</th></tr></thead><tbody>
+        ${dados.map(({ cfg, total }) => `<tr><td>${cfg.media}</td><td>${total ? pct(total.taxa) : '-'}</td></tr>`).join('')}
+        <tr class="total"><td>Total</td><td>${geral === null ? '-' : pct(geral)}</td></tr></tbody></table>
+    </div>`;
+}
+
+async function gerarApresentacao() {
+  if (typeof PptxGenJS === 'undefined') {
+    toast('Não foi possível carregar o gerador de apresentações.');
+    return;
+  }
+  const dados = dadosRelatorio();
+  const meta = (parseFloat($('#r-meta').value) || 0) / 100;
+  const geral = media(dados.map(x => x.total ? x.total.taxa : null));
+  const titulo = $('#r-titulo').value.trim() || tituloSemana($('#r-ini').value, $('#r-fim').value);
+  const F = 'Arial';
+  const AZUL_TABELA = '8DB3E2', AZUL_META = '4BACC6', VERDE = '00A651', VERMELHO = 'D92D20';
+
+  const pptx = new PptxGenJS();
+  pptx.defineLayout({ name: 'GAZIN', width: 20, height: 11.25 });
+  pptx.layout = 'GAZIN';
+  pptx.title = 'Indicadores - Equipe de Projetos';
+
+  const seloMeta = (s, taxa) => {
+    s.addText(`Meta: ${pct(meta)}`, { shape: pptx.ShapeType.rect, x: 17.92, y: 0.12, w: 1.89, h: 0.67, fill: { color: AZUL_META },
+      line: { color: AZUL_META }, color: 'FFFFFF', fontFace: F, fontSize: 16, align: 'center', valign: 'middle' });
+    if (taxa === null) return;
+    const ok = taxa >= meta;
+    s.addShape(ok ? pptx.ShapeType.upArrow : pptx.ShapeType.downArrow,
+      { x: 18.55, y: 0.96, w: 0.62, h: 0.88, fill: { color: ok ? VERDE : VERMELHO }, line: { color: ok ? VERDE : VERMELHO } });
+  };
+  const cab = t => ({ text: t, options: { bold: true, fill: { color: AZUL_TABELA }, align: 'center' } });
+  const tabela = (s, linhas, colW, y) => s.addTable(linhas, { x: (20 - colW.reduce((a, b) => a + b, 0)) / 2, y, colW, fontFace: F, fontSize: 12,
+    color: '000000', align: 'center', valign: 'middle', rowH: 0.5, border: { type: 'solid', pt: 1, color: '000000' }, autoPage: false });
+
+  // capa
+  let s = pptx.addSlide();
+  s.addText([
+    { text: 'EQUIPE DE PROJETOS', options: { fontSize: 44, bold: true, underline: { style: 'sng' }, breakLine: true } },
+    { text: ' ', options: { fontSize: 24, breakLine: true } },
+    { text: titulo, options: { fontSize: 32, bold: true } }
+  ], { x: 0, y: 3.04, w: 20, h: 3.62, align: 'center', valign: 'middle', fontFace: F, color: '000000' });
+
+  // itens avaliados
+  s = pptx.addSlide();
+  s.addText([
+    { text: 'INDICADORES DE DESEMPENHO (KPIs) EXPANSÃO.', options: { bold: true, underline: { style: 'sng' }, breakLine: true } },
+    { text: ' ', options: { breakLine: true } },
+    { text: 'EQUIPE DE PROJETOS', options: { bold: true, breakLine: true } },
+    { text: 'ITENS AVALIADOS NOS INDICADORES:', options: { breakLine: true } },
+    ...RELATORIO.map((cfg, i) => ({ text: cfg.titulo.replace(/^PROJETO DE |^PROJETO (?=ELÉTRICO)/, '') + (i < RELATORIO.length - 1 ? ';' : '.'),
+      options: { bullet: true, fontSize: 14, breakLine: true } }))
+  ], { x: 2.92, y: 1.29, w: 10.67, h: 6.5, fontFace: F, fontSize: 16, color: '000000', valign: 'top' });
+
+  // uma página por disciplina
+  dados.forEach(({ cfg, linhas, total }, i) => {
+    s = pptx.addSlide();
+    s.addText(`${i + 1}. ${cfg.titulo}`, { x: 2.06, y: 0.54, w: 12, h: 0.58, fontFace: F, fontSize: 24, bold: true, color: '000000' });
+    seloMeta(s, total ? total.taxa : null);
+    const cols = colunasRelatorio(cfg);
+    const corpo = (linhas.length ? linhas : [null]).map(l => (l ? valoresLinha(cfg, l) : cols.map(() => '')).map((v, k) =>
+      ({ text: v, options: k === 0 ? { align: 'left' } : {} })));
+    const tot = valoresTotal(cfg, total).map((v, k) => ({ text: v, options: { bold: true, align: k === 0 ? 'left' : 'center' } }));
+    const qtd = [{ text: textoQuantidade(cfg, linhas.length), options: { colspan: cols.length, bold: true, align: 'left' } }];
+    const colW = cfg.simples ? [4.2, 1.8, 1.6, 2.2, 2.6] : [4.2, 1.8, 1.6, 1.9, 2.2, 2.0, 2.0];
+    tabela(s, [cols.map(cab), ...corpo, tot, qtd], colW, 2.4);
+  });
+
+  // média geral
+  s = pptx.addSlide();
+  s.addText('MÉDIA GERAL', { x: 2.06, y: 0.54, w: 8, h: 0.58, fontFace: F, fontSize: 24, bold: true, color: '000000' });
+  seloMeta(s, geral);
+  const linhasMedia = dados.map(({ cfg, total }) => [{ text: cfg.media, options: { align: 'left' } }, { text: total ? pct(total.taxa) : '-' }]);
+  tabela(s, [[cab('PROJETOS'), cab('MÉDIAS')], ...linhasMedia,
+    [{ text: 'Total', options: { bold: true, align: 'left' } }, { text: geral === null ? '-' : pct(geral), options: { bold: true } }]], [5.2, 2.2], 1.46);
+  dados.forEach(({ total }, k) => {
+    if (!total) return;
+    const ok = total.taxa >= meta;
+    s.addShape(ok ? pptx.ShapeType.upArrow : pptx.ShapeType.downArrow,
+      { x: 13.95, y: 1.46 + 0.5 * (k + 1) + 0.07, w: 0.3, h: 0.36, fill: { color: ok ? VERDE : VERMELHO }, line: { color: ok ? VERDE : VERMELHO } });
+  });
+
+  // encerramento
+  s = pptx.addSlide();
+  s.addText('Obrigado!!', { x: 0, y: 3.04, w: 20, h: 1.61, align: 'center', valign: 'middle', fontFace: F, fontSize: 54, bold: true, color: '000000' });
+
+  const nomeArquivo = `INDICADORES - EQUIPE PROJETO - ${titulo.replace(/\[|\]/g, '').replace(/\s+de\s+\d+\s+a\s+\d+/, '').trim()}.pptx`;
+  await pptx.writeFile({ fileName: nomeArquivo });
+  toast('Apresentação gerada.');
+}
+
+/* =========================================================
    Dados de exemplo
    ========================================================= */
+/* Sessões de cronômetro fictícias: parte hoje (entra no relatório desta semana) e parte em semanas anteriores */
+function tempoExemplo(p) {
+  const hoje = new Date();
+  const sessao = (diasAtras, horaIni, minutos) => {
+    const ini = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - diasAtras, horaIni, 0);
+    if (ini.getTime() + minutos * 60000 > Date.now()) ini.setTime(Date.now() - minutos * 60000);
+    return { ini: ini.toISOString(), fim: new Date(ini.getTime() + minutos * 60000).toISOString() };
+  };
+  const base = { arquitetonico: 180, fachada: 120, layout: 150, climatizacao: 60, prevencao: 45, eletrico: 90, comunicacao: 40 };
+  DISC_IDS.forEach((id, k) => {
+    const d = p.disciplinas[id];
+    if (!d.ativa || d.etapa < 2) return;
+    d.tempo.sessoes.push(sessao(9 + k, 8, base[id]));
+    d.tempo.sessoes.push(sessao(0, 7 + (k % 3), Math.round(base[id] * (0.5 + (p.areaVenda % 7) / 10))));
+  });
+}
+
 function exemplos() {
   const d = n => { const x = new Date(); x.setDate(x.getDate() + n); return isoLocal(x).slice(0, 10); };
   const todos = id => DISCIPLINAS[id].passos.map(s => s.id);
@@ -1051,6 +1421,7 @@ function exemplos() {
     const n = normalizarProjeto(p);
     registrar(n, 'Projeto de exemplo');
     ajustarProjeto(n);
+    tempoExemplo(n);
     return n;
   });
 }
@@ -1118,7 +1489,7 @@ function init() {
   });
   $('#btn-limpar').addEventListener('click', async () => {
     if (!await confirmar('Apagar TODOS os projetos deste navegador? Exporte um backup antes se precisar.', 'Apagar projetos')) return;
-    state = { ...estadoVazio(), equipe: state.equipe, config: state.config };
+    state = { ...estadoVazio(), equipe: state.equipe, engenheiros: state.engenheiros, config: state.config };
     salvar();
     toast('Projetos apagados.');
     render();
@@ -1126,6 +1497,34 @@ function init() {
 
   ligarArrastar();
   ligarModal();
+
+  // cronômetro
+  $('#disc-panels').addEventListener('click', e => {
+    const t = e.target.closest('[data-crono-toggle]');
+    if (t) alternarCronometro(editando.id, t.dataset.cronoToggle);
+    const l = e.target.closest('[data-crono-lancar]');
+    if (l) {
+      const inp = $(`[data-crono-min="${l.dataset.cronoLancar}"]`);
+      lancarTempo(editando.id, l.dataset.cronoLancar, parseInt(inp.value, 10));
+      inp.value = '';
+    }
+  });
+  setInterval(atualizarCronometros, 1000);
+
+  // relatório
+  ['#r-ini', '#r-fim'].forEach(sel => $(sel).addEventListener('change', () => { relTituloEditado = false; renderRelatorio(); }));
+  $('#r-meta').addEventListener('input', renderRelatorio);
+  $('#r-titulo').addEventListener('input', () => { relTituloEditado = true; });
+  $('#rel-previa').addEventListener('change', e => {
+    const c = e.target.closest('[data-rel]');
+    if (!c) return;
+    if (c.checked) relExcluidos.delete(c.dataset.rel); else relExcluidos.add(c.dataset.rel);
+    renderRelatorio();
+  });
+  $('#btn-pptx').addEventListener('click', () => gerarApresentacao().catch(err => {
+    console.error(err);
+    toast('Não foi possível gerar a apresentação.');
+  }));
 
   // dentro de outra página (ex.: pré-visualização) o navegador bloqueia a impressão
   if (window.self !== window.top) $('#btn-imprimir').hidden = true;
@@ -1136,6 +1535,7 @@ function init() {
     salvar();
   }
   render();
+  atualizarCronometros();
 }
 
 init();

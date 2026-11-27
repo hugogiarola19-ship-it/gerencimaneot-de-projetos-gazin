@@ -272,3 +272,44 @@ code { background: #eef1f6; padding: 1px 4px; border-radius: 4px; font-size: 12p
   background: #fff; color: var(--texto); font-size: 13px; cursor: pointer; }
 .incluso input { width: auto; margin: 0; accent-color: var(--cor); }
 .incluso:has(input:checked) { border-color: var(--cor); background: color-mix(in srgb, var(--cor) 10%, #fff); }
+
+/* ---------- cronômetro ---------- */
+.crono { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; margin-bottom: 16px;
+  border: 1px solid var(--borda); border-radius: 10px; background: #f9fafc; }
+.crono-tempo { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.crono-info { display: flex; flex-direction: column; color: var(--muted); font-size: 12px; flex: 1; min-width: 160px; }
+.crono.rodando { border-color: var(--ok); background: #effaf4; }
+.crono.rodando .crono-tempo { color: var(--ok); }
+.crono-btn { min-width: 110px; justify-content: center; }
+.crono.rodando .crono-btn { border-color: var(--ok); color: var(--ok); }
+.crono-manual { font-size: 12px; color: var(--muted); }
+.crono-manual summary { cursor: pointer; }
+.crono-manual[open] { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.crono-manual input { width: 80px; padding: 5px 8px; }
+.crono-topo { border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12); color: #fff; font: inherit; font-size: 12px;
+  font-weight: 600; padding: 7px 12px; border-radius: 8px; cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crono-topo:hover { background: rgba(255,255,255,.2); }
+.crono-tag.rodando { background: #e3f5ec; color: var(--ok); }
+
+/* ---------- relatório ---------- */
+.rel-form { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+.rel-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.rel-form .rel-titulo { flex: 1; min-width: 240px; }
+.rel-form input[type=date] { width: 160px; }
+.rel-form input[type=number] { width: 90px; }
+.rel-aviso { text-align: left; margin: 10px 0 0; color: var(--alerta); }
+.rel-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.rel-cab h2 { margin: 0; }
+.rel-tab th { white-space: normal; text-align: center; background: #dce8f7; color: var(--texto); }
+.rel-tab td { text-align: center; }
+.rel-tab td:nth-child(2) { text-align: left; }
+.rel-tab tr.total td { font-weight: 700; background: #f9fafc; }
+.rel-tab tr.excluida td { color: #b4bccb; text-decoration: line-through; }
+.rel-tab tr.excluida td:first-child { text-decoration: none; }
+.rel-tab input { width: auto; }
+.rel-media { max-width: 420px; }
+.rel-media td:first-child { text-align: left; }
+.rel-qtd { text-align: left; margin: 8px 0 0; font-weight: 600; }
+@media (max-width: 760px) {
+  .crono-topo { order: 2; flex-basis: 100%; }
+}

@@ -42,6 +42,13 @@ Cada projeto tem os dados do layout, o link da pasta no Drive, e para cada disci
 
 Passos, etapas e fórmulas ficam no topo de `app.js`.
 
+## Cronômetro e relatório semanal
+
+- Cada disciplina de cada obra tem um **cronômetro** (Iniciar / Pausar), que **nunca é zerado**: ele acumula o tempo de todas as versões. Ao iniciar um cronômetro, o que estava rodando é pausado. O cronômetro rodando aparece no topo do sistema, e o tempo é salvo na hora, mesmo sem clicar em Salvar. Tempo esquecido pode ser somado em **Lançar tempo**.
+- A aba **Relatório** monta a apresentação semanal de indicadores da equipe no mesmo formato usado com o gerente: capa, itens avaliados, um slide por disciplina (filiais, versões, m² de área de venda, minutos de todas as versões, minutos por m² e taxa de assertividade = 1 ÷ versões), média geral e encerramento. Entram as disciplinas com pelo menos 1 minuto de cronômetro na semana ou entregues nela; cada linha pode ser desmarcada. O botão **Gerar apresentação (.pptx)** baixa o arquivo.
+- Versões = revisão + 1 (o campo "Revisão nº" de cada disciplina; ao arrastar um cartão para "Revisão / ajustes" ele soma uma revisão).
+- A apresentação é gerada no navegador com a biblioteca PptxGenJS (MIT), guardada em `assets/vendor/`.
+
 ## Onde ficam os dados
 
 Os dados ficam salvos no **navegador** (localStorage) do computador onde o sistema é usado. Ou seja:
@@ -58,7 +65,7 @@ No primeiro acesso o sistema carrega alguns projetos de exemplo; apague-os em **
 ├── styles.css   # visual
 ├── cidades.js   # municípios (IBGE) dos estados de atuação, para o campo Cidade
 ├── app.js       # lógica, fluxo de cada disciplina, cálculos e persistência
-├── assets/      # logo Gazin Expansão
+├── assets/      # logo Gazin Expansão e biblioteca PptxGenJS (vendor/)
 └── README.md
 ```
 

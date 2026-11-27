@@ -23,8 +23,10 @@
       <button class="tab" data-view="projetos">Projetos</button>
       <button class="tab" data-view="quadro">Quadro</button>
       <button class="tab" data-view="prazos">Prazos</button>
+      <button class="tab" data-view="relatorio">Relatório</button>
       <button class="tab" data-view="dados">Dados</button>
     </nav>
+    <button class="crono-topo" id="crono-topo" type="button" hidden></button>
     <button class="btn primary" id="btn-novo">+ Novo projeto</button>
   </header>
 
@@ -95,6 +97,24 @@
     </section>
 
     <!-- DADOS -->
+    <section class="view" id="view-relatorio">
+      <div class="card">
+        <h2>Relatório semanal da equipe</h2>
+        <p>Entram as disciplinas com pelo menos 1 minuto de cronômetro no período ou entregues nele. Os minutos são o total acumulado
+          em todas as versões. Desmarque o que não deve ir para a apresentação.</p>
+        <div class="rel-form">
+          <label>Início<input type="date" id="r-ini"></label>
+          <label>Fim<input type="date" id="r-fim"></label>
+          <label class="rel-titulo">Título da capa<input id="r-titulo"></label>
+          <label>Meta (%)<input type="number" id="r-meta" min="0" max="100" value="75"></label>
+          <button class="btn primary" id="btn-pptx" type="button">Gerar apresentação (.pptx)</button>
+        </div>
+        <p class="hint rel-aviso" id="r-aviso" hidden>Nesta pré-visualização o navegador bloqueia downloads. Para baixar a apresentação,
+          abra o sistema pelo GitHub Pages ou pelo arquivo index.html.</p>
+      </div>
+      <div id="rel-previa"></div>
+    </section>
+
     <section class="view" id="view-dados">
       <div class="grid-2">
         <div class="card">
@@ -220,6 +240,7 @@
 
   <div class="toast" id="toast" role="status"></div>
 
+  <script src="assets/vendor/pptxgen.bundle.js"></script>
   <script src="cidades.js"></script>
   <script src="app.js"></script>
 </body>
