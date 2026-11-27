@@ -171,6 +171,9 @@ const TIPOS = ['Loja nova', 'Reforma de loja', 'Ampliação', 'Troca de prédio'
 const STATUS = ['Ativo', 'Pausado', 'Concluído', 'Cancelado'];
 const CAMPOS_GERAIS = ['codigo', 'nome', 'tipo', 'cidade', 'uf', 'areaTotal', 'areaVenda', 'layout', 'prazoFinal', 'status', 'drive', 'contato', 'obs'];
 
+// Responsáveis pelos projetos (a lista pode ser editada na aba Dados)
+const EQUIPE_PADRAO = ['Hugo', 'Gustavo', 'Ariane', 'Thais'];
+
 const STORAGE_KEY = 'gazin-complementares-v2';
 
 /* =========================================================
@@ -179,7 +182,7 @@ const STORAGE_KEY = 'gazin-complementares-v2';
 let state = carregar();
 
 function estadoVazio() {
-  return { versao: 2, equipe: [], config: { limites: {}, circuitos: CIRCUITOS_PADRAO }, projetos: [] };
+  return { versao: 2, equipe: [...EQUIPE_PADRAO], config: { limites: {}, circuitos: CIRCUITOS_PADRAO, equipePadrao: true }, projetos: [] };
 }
 
 function carregar() {
@@ -203,6 +206,11 @@ function normalizarEstado(s) {
   const out = { ...base, ...s, versao: 2 };
   out.equipe = Array.isArray(out.equipe) ? out.equipe : [];
   out.config = { ...base.config, ...(s.config || {}) };
+  // dados salvos antes da equipe padrão: inclui os nomes uma única vez (quem for removido depois não volta)
+  if (!s.config?.equipePadrao) {
+    out.equipe = [...new Set([...EQUIPE_PADRAO, ...out.equipe])];
+    out.config.equipePadrao = true;
+  }
   out.config.limites = out.config.limites && typeof out.config.limites === 'object' ? out.config.limites : {};
   out.projetos = (Array.isArray(out.projetos) ? out.projetos : []).map(normalizarProjeto);
   return out;
@@ -806,7 +814,11 @@ function renderDisciplinasForm() {
         <div class="grid-form">
           <label class="span-2">Etapa<select data-f="etapa">${ETAPAS.map((e, i) =>
             `<option value="${i}" ${i === d.etapa ? 'selected' : ''}>${e.nome}</option>`).join('')}</select></label>
-          <label class="span-2">Responsável<input data-f="responsavel" list="dl-equipe" value="${esc(d.responsavel)}"></label>
+          <label class="span-2">Responsável<select data-f="responsavel">
+            <option value="">—</option>
+            ${[...new Set([...state.equipe, d.responsavel].filter(Boolean))].map(n =>
+              `<option value="${esc(n)}" ${n === d.responsavel ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+          </select></label>
           <label>Prazo de entrega<input type="date" data-f="prazo" value="${esc(d.prazo)}"></label>
           <label>Revisão nº<input type="number" min="0" data-f="revisao" value="${esc(d.revisao)}"></label>
           <label>Valor (R$)<input type="number" min="0" step="any" data-f="valor" value="${esc(d.valor)}"></label>
@@ -1070,7 +1082,7 @@ function init() {
   });
   $('#btn-exemplo').addEventListener('click', () => {
     state.projetos.push(...exemplos());
-    if (!state.equipe.includes('Hugo')) state.equipe.push('Hugo');
+
     salvar();
     toast('Exemplos carregados.');
     mostrar('painel');
@@ -1092,7 +1104,6 @@ function init() {
   // primeira visita: carrega exemplos para o sistema não abrir vazio
   if (!localStorage.getItem(STORAGE_KEY)) {
     state.projetos = exemplos();
-    state.equipe = ['Hugo'];
     salvar();
   }
   render();
