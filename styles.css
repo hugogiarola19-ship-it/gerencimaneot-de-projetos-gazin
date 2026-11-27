@@ -264,3 +264,11 @@ code { background: #eef1f6; padding: 1px 4px; border-radius: 4px; font-size: 12p
 .chip.atrasado { border-color: var(--erro); box-shadow: 0 0 0 1px var(--erro) inset; }
 .legenda-etapas { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--muted); padding: 10px 12px; border-top: 1px solid var(--borda); }
 .legenda-etapas i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }
+
+/* ---------- projetos inclusos na obra ---------- */
+.inclusos { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.inclusos-lista { display: flex; flex-wrap: wrap; gap: 6px; }
+.grid-form .incluso, .incluso { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--borda); border-radius: 8px;
+  background: #fff; color: var(--texto); font-size: 13px; cursor: pointer; }
+.incluso input { width: auto; margin: 0; accent-color: var(--cor); }
+.incluso:has(input:checked) { border-color: var(--cor); background: color-mix(in srgb, var(--cor) 10%, #fff); }

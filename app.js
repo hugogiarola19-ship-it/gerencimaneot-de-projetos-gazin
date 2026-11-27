@@ -169,10 +169,11 @@ const ETAPA_REVISAO = 3;
 
 const TIPOS = ['Loja nova', 'Reforma de loja', 'Ampliação', 'Troca de prédio', 'Centro de distribuição', 'Escritório / administrativo', 'Outro'];
 const STATUS = ['Ativo', 'Pausado', 'Concluído', 'Cancelado'];
-const CAMPOS_GERAIS = ['codigo', 'nome', 'tipo', 'cidade', 'uf', 'areaTotal', 'areaVenda', 'layout', 'prazoFinal', 'status', 'drive', 'contato', 'obs'];
+const CAMPOS_GERAIS = ['codigo', 'nome', 'tipo', 'cidade', 'uf', 'areaTotal', 'areaVenda', 'prazoFinal', 'status', 'engenheiro', 'drive', 'obs'];
 
-// Responsáveis pelos projetos (a lista pode ser editada na aba Dados)
+// Responsáveis pelos projetos e engenheiros responsáveis pelas obras (listas editáveis na aba Dados)
 const EQUIPE_PADRAO = ['Hugo', 'Gustavo', 'Ariane', 'Thais'];
+const ENGENHEIROS_PADRAO = ['Juliano', 'Mateus', 'Joel'];
 
 const STORAGE_KEY = 'gazin-complementares-v2';
 
@@ -182,7 +183,8 @@ const STORAGE_KEY = 'gazin-complementares-v2';
 let state = carregar();
 
 function estadoVazio() {
-  return { versao: 2, equipe: [...EQUIPE_PADRAO], config: { limites: {}, circuitos: CIRCUITOS_PADRAO, equipePadrao: true }, projetos: [] };
+  return { versao: 2, equipe: [...EQUIPE_PADRAO], engenheiros: [...ENGENHEIROS_PADRAO],
+    config: { limites: {}, circuitos: CIRCUITOS_PADRAO, equipePadrao: true }, projetos: [] };
 }
 
 function carregar() {
@@ -205,6 +207,7 @@ function normalizarEstado(s) {
   const base = estadoVazio();
   const out = { ...base, ...s, versao: 2 };
   out.equipe = Array.isArray(out.equipe) ? out.equipe : [];
+  out.engenheiros = Array.isArray(s.engenheiros) ? s.engenheiros : [...ENGENHEIROS_PADRAO];
   out.config = { ...base.config, ...(s.config || {}) };
   // dados salvos antes da equipe padrão: inclui os nomes uma única vez (quem for removido depois não volta)
   if (!s.config?.equipePadrao) {
@@ -229,7 +232,7 @@ function normalizarProjeto(p) {
     areaTotal: p.areaTotal ?? p.area ?? '', areaVenda: p.areaVenda ?? '',
     layout: p.layout || '', prazoFinal: p.prazoFinal || '',
     status: STATUS.includes(p.status) ? p.status : 'Ativo',
-    drive: p.drive || '', contato: p.contato || '', obs: p.obs || '',
+    drive: p.drive || '', contato: p.contato || '', engenheiro: p.engenheiro || '', obs: p.obs || '',
     criadoEm: p.criadoEm || new Date().toISOString(),
     historico: Array.isArray(p.historico) ? p.historico : [],
     disciplinas: {}
@@ -414,7 +417,8 @@ function progresso(p, id) {
 function ajustarEtapa(p, id) {
   const d = p.disciplinas[id];
   const { feitos, total } = contagem(p, id);
-  const liberada = !DISCIPLINAS[id].dependeLayout || p.layout;
+  // as complementares esperam o layout só quando o projeto de layout faz parte da obra e ainda não foi entregue
+  const liberada = !DISCIPLINAS[id].dependeLayout || p.layout || !p.disciplinas.layout.ativa;
   if (!liberada && d.etapa <= 1) d.etapa = 0;
   if (liberada && d.etapa === 0) d.etapa = 1;
   if (feitos > 0 && d.etapa < 2) d.etapa = 2;
@@ -473,7 +477,8 @@ function render() {
    ========================================================= */
 function renderPainel() {
   const ativos = state.projetos.filter(p => p.status === 'Ativo');
-  const semLayout = ativos.filter(p => !p.layout);
+  const semLayout = ativos.filter(p => DISC_IDS.some(id =>
+    DISCIPLINAS[id].dependeLayout && p.disciplinas[id].ativa && p.disciplinas[id].etapa === 0));
   const todos = itens();
   const abertos = todos.filter(x => emAberto(x.p, x.d));
   const atrasados = abertos.filter(x => atrasada(x.p, x.d));
@@ -555,20 +560,25 @@ function renderProjetos() {
   $('#f-uf').innerHTML = '<option value="">Todas as UFs</option>' + ufs.map(u => `<option ${u === ufSel ? 'selected' : ''}>${u}</option>`).join('');
 
   const busca = $('#f-busca').value.trim().toLowerCase();
-  const st = $('#f-status').value, disc = $('#f-disc').value, uf = $('#f-uf').value, soAtraso = $('#f-atraso').checked;
+  const engs = [...new Set([...state.engenheiros, ...state.projetos.map(p => p.engenheiro)].filter(Boolean))];
+  const engSel = $('#f-eng').value;
+  $('#f-eng').innerHTML = '<option value="">Todos os engenheiros</option>' + engs.map(n => `<option ${n === engSel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const st = $('#f-status').value, disc = $('#f-disc').value, uf = $('#f-uf').value, eng = $('#f-eng').value, soAtraso = $('#f-atraso').checked;
 
   const lista = state.projetos.filter(p => {
     if (st && p.status !== st) return false;
     if (uf && p.uf !== uf) return false;
+    if (eng && p.engenheiro !== eng) return false;
     if (disc && !p.disciplinas[disc].ativa) return false;
     if (soAtraso && !DISC_IDS.some(id => (!disc || id === disc) && atrasada(p, p.disciplinas[id]))) return false;
-    if (busca && ![p.codigo, p.nome, p.cidade, p.uf, p.contato, p.tipo].join(' ').toLowerCase().includes(busca)) return false;
+    if (busca && ![p.codigo, p.nome, p.cidade, p.uf, p.engenheiro, p.contato, p.tipo].join(' ').toLowerCase().includes(busca)) return false;
     return true;
   }).sort((a, b) => (a.status === 'Ativo' ? 0 : 1) - (b.status === 'Ativo' ? 0 : 1) || (b.criadoEm || '').localeCompare(a.criadoEm || ''));
 
   $('#tbody-projetos').innerHTML = lista.map(p => `<tr data-open="${p.id}">
-    <td><strong>${esc(p.codigo) || '—'}</strong>${p.layout ? `<small>Layout ${fmtData(p.layout)}</small>` : '<small class="aviso">sem layout</small>'}</td>
-    <td>${esc(p.nome)}<small>${esc(p.tipo)}</small></td>
+    <td><strong>${esc(p.codigo) || '—'}</strong>${p.layout ? `<small>Layout ${fmtData(p.layout)}</small>`
+      : p.disciplinas.layout.ativa ? '<small class="aviso">aguardando layout</small>' : ''}</td>
+    <td>${esc(p.nome)}<small>${esc(p.tipo)}${p.engenheiro ? ' · Eng. ' + esc(p.engenheiro) : ''}</small></td>
     <td>${esc(p.cidade)}${p.uf ? '/' + esc(p.uf) : ''}</td>
     <td>${p.areaVenda ? num0.format(p.areaVenda) : '—'} / ${p.areaTotal ? num0.format(p.areaTotal) : '—'}</td>
     <td><div class="chips">${DISC_IDS.filter(id => p.disciplinas[id].ativa).map(id => {
@@ -691,6 +701,7 @@ function renderPrazos() {
    ========================================================= */
 function renderDados() {
   $('#inp-equipe').value = state.equipe.join('\n');
+  $('#inp-engenheiros').value = state.engenheiros.join('\n');
   $('#inp-circuitos').value = state.config.circuitos;
   $('#grid-limites').innerHTML = UFS.map(uf =>
     `<div class="uf-item"><label>${uf} · ${ESTADOS[uf]}
@@ -714,7 +725,7 @@ function csv(linhas) {
 }
 
 function exportarCSV() {
-  const cab = ['Código', 'Unidade', 'Tipo', 'Cidade', 'UF', 'Área total (m²)', 'Área de venda (m²)', 'Layout recebido', 'Status do projeto',
+  const cab = ['Código', 'Unidade', 'Tipo', 'Cidade', 'UF', 'Área total (m²)', 'Área de venda (m²)', 'Layout recebido', 'Status do projeto', 'Eng. responsável',
     'Qtd. de ar', 'Máquinas 57.000 BTU', 'Máquinas 36.000 BTU', 'Prevenção', 'Disciplina', 'Etapa', 'Passos feitos', 'Progresso (%)', 'Responsável', 'Prazo',
     'Situação do prazo', 'Revisão', 'Entregue em', 'Valor (R$)'];
   const linhas = itens().map(({ p, id, d }) => {
@@ -722,7 +733,7 @@ function exportarCSV() {
     const { feitos, total } = contagem(p, id);
     const sit = d.etapa === ULTIMA_ETAPA ? 'Entregue' : !d.prazo ? 'Sem prazo' : n < 0 ? `Atrasado ${-n} dias` : `Faltam ${n} dias`;
     const q = qtdAr(p);
-    return [p.codigo, p.nome, p.tipo, p.cidade, p.uf, p.areaTotal, p.areaVenda, fmtData(p.layout), p.status,
+    return [p.codigo, p.nome, p.tipo, p.cidade, p.uf, p.areaTotal, p.areaVenda, fmtData(p.layout), p.status, p.engenheiro,
       q === null ? '' : num2.format(q), maquinasAr(p).m57, maquinasAr(p).m36, nomePrevencao(tipoPrevencao(p)),
       DISCIPLINAS[id].nome, ETAPAS[d.etapa].nome, `${feitos}/${total}`, progresso(p, id), d.responsavel, fmtData(d.prazo), sit,
       'R' + String(d.revisao).padStart(2, '0'), fmtData(d.entregueEm), String(d.valor || '').replace('.', ',')];
@@ -768,11 +779,16 @@ function abrirProjeto(id, disc) {
   f.status.innerHTML = STATUS.map(s => `<option>${s}</option>`).join('');
   const ufs = editando.uf && !UFS.includes(editando.uf) ? [...UFS, editando.uf] : UFS;
   f.uf.innerHTML = '<option value="">—</option>' + ufs.map(u => `<option value="${u}">${u}${ESTADOS[u] ? ' – ' + ESTADOS[u] : ''}</option>`).join('');
+  f.engenheiro.innerHTML = '<option value="">—</option>' +
+    [...new Set([...state.engenheiros, editando.engenheiro].filter(Boolean))].map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
   CAMPOS_GERAIS.forEach(k => { f[k].value = editando[k] ?? ''; });
   atualizarCidades(false);
+  $('#inclusos').innerHTML = DISC_IDS.map(id => `<label class="incluso" style="--cor:${DISCIPLINAS[id].cor}">
+    <input type="checkbox" data-inclui="${id}" ${editando.disciplinas[id].ativa ? 'checked' : ''}> ${DISCIPLINAS[id].nome}</label>`).join('');
   $('#btn-excluir').hidden = !orig;
 
   renderDisciplinasForm();
+  atualizarAbas();
   renderHistorico();
   atualizarCalculos();
   $('#dlg').showModal();
@@ -806,10 +822,9 @@ function renderDisciplinasForm() {
   };
 
   const equipe = `<datalist id="dl-equipe">${state.equipe.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
-  $('#disc-panels').innerHTML = equipe + DISC_IDS.map(id => {
+  $('#disc-panels').innerHTML = equipe + '<p class="empty" id="sem-disciplinas" hidden>Marque acima os projetos inclusos nesta obra.</p>' + DISC_IDS.map(id => {
     const cfg = DISCIPLINAS[id], d = editando.disciplinas[id];
     return `<div class="disc-panel ${id === discAtiva ? 'active' : ''} ${d.ativa ? '' : 'off'}" data-panel="${id}">
-      <label class="chk" style="margin-bottom:12px"><input type="checkbox" data-f="ativa" ${d.ativa ? 'checked' : ''}> Este projeto inclui ${cfg.nome.toLowerCase()}</label>
       <div class="disc-campos">
         <div class="grid-form">
           <label class="span-2">Etapa<select data-f="etapa">${ETAPAS.map((e, i) =>
@@ -839,6 +854,18 @@ function renderDisciplinasForm() {
   }).join('');
 }
 
+/* Mostra só as abas das disciplinas inclusas na obra */
+function atualizarAbas() {
+  const inclusas = DISC_IDS.filter(id => $(`[data-inclui="${id}"]`).checked);
+  if (!inclusas.includes(discAtiva)) discAtiva = inclusas[0] || null;
+  DISC_IDS.forEach(id => {
+    $(`[data-tab="${id}"]`).hidden = !inclusas.includes(id);
+    $(`[data-tab="${id}"]`).classList.toggle('active', id === discAtiva);
+    $(`[data-panel="${id}"]`).classList.toggle('active', id === discAtiva);
+  });
+  $('#sem-disciplinas').hidden = inclusas.length > 0;
+}
+
 function lerFormulario() {
   const f = $('#form-projeto');
   CAMPOS_GERAIS.forEach(k => { editando[k] = f[k].value.trim(); });
@@ -851,6 +878,7 @@ function lerFormulario() {
       d[k] = el.type === 'checkbox' ? el.checked : (k === 'etapa' || k === 'revisao') ? +el.value || 0 : el.value;
     });
     d.feitos = $$('[data-feito]', painel).filter(c => c.checked).map(c => c.dataset.feito);
+    d.ativa = $(`[data-inclui="${id}"]`).checked;
   });
 }
 
@@ -955,11 +983,7 @@ function ligarModal() {
   $('#form-projeto').addEventListener('input', atualizarCalculos);
   $('#form-projeto').uf.addEventListener('change', () => atualizarCidades(true));
   $('#form-projeto').addEventListener('change', e => {
-    if (e.target.dataset.f === 'ativa') {
-      const painel = e.target.closest('.disc-panel');
-      painel.classList.toggle('off', !e.target.checked);
-      $(`[data-tab="${painel.dataset.panel}"] .disc-dot`).style.background = e.target.checked ? DISCIPLINAS[painel.dataset.panel].cor : '#cfd5df';
-    }
+    if (e.target.dataset.inclui) atualizarAbas();
     atualizarCalculos();
   });
 
@@ -1006,7 +1030,7 @@ function exemplos() {
   const off = () => novaDisciplina(false);
   return [
     { codigo: 'GZ-26-001', nome: 'Loja nova – Av. Brasil', cidade: 'Campo Grande', uf: 'MS', tipo: 'Loja nova', areaTotal: 1250, areaVenda: 980,
-      layout: d(-6), prazoFinal: d(25), contato: 'Eng. obras Gazin',
+      layout: d(-6), prazoFinal: d(25), engenheiro: 'Juliano',
       disciplinas: { arquitetonico: disc(4, -20, todos('arquitetonico')), fachada: disc(4, -15, todos('fachada')), layout: disc(4, -6, todos('layout')),
         climatizacao: disc(2, 2, ['calculo', 'distribuicao']), prevencao: disc(2, 9, ['norma']), eletrico: disc(1, 16), comunicacao: disc(2, 20, ['pecas']) } },
     { codigo: 'GZ-26-002', nome: 'Reforma loja 218', cidade: 'Cuiabá', uf: 'MT', tipo: 'Reforma de loja', areaTotal: 620, areaVenda: 540,
@@ -1046,7 +1070,7 @@ function init() {
     if (alvo && !alvo.closest('dialog')) abrirProjeto(alvo.dataset.open, alvo.dataset.disc);
   });
 
-  ['#f-busca', '#f-status', '#f-disc', '#f-uf', '#f-atraso'].forEach(s => $(s).addEventListener('input', renderProjetos));
+  ['#f-busca', '#f-status', '#f-disc', '#f-uf', '#f-eng', '#f-atraso'].forEach(s => $(s).addEventListener('input', renderProjetos));
   $('#q-busca').addEventListener('input', renderQuadro);
   $('#p-concluidos').addEventListener('change', renderPrazos);
   ['#q-disc', '#p-disc'].forEach(sel => $(sel).addEventListener('click', e => {
@@ -1060,6 +1084,11 @@ function init() {
     baixar(`backup-projetos-gazin-${hojeISO()}.json`, JSON.stringify(state, null, 2), 'application/json'));
   $('#inp-import').addEventListener('change', e => { if (e.target.files[0]) importarJSON(e.target.files[0]); e.target.value = ''; });
   $('#btn-export-csv').addEventListener('click', exportarCSV);
+  $('#btn-salvar-engenheiros').addEventListener('click', () => {
+    state.engenheiros = [...new Set($('#inp-engenheiros').value.split('\n').map(s => s.trim()).filter(Boolean))];
+    salvar();
+    toast('Lista de engenheiros salva.');
+  });
   $('#btn-salvar-equipe').addEventListener('click', () => {
     state.equipe = [...new Set($('#inp-equipe').value.split('\n').map(s => s.trim()).filter(Boolean))];
     salvar();

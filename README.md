@@ -2,9 +2,9 @@
 
 Sistema web para acompanhar os projetos complementares das unidades Gazin, seguindo o fluxo de trabalho:
 
-Cada obra pode ter 7 disciplinas, na ordem: **Arquitetônico → Fachada → Layout → Climatização → Prevenção de incêndio → Elétrico → Comunicação visual**. Cada uma pode ser ligada ou desligada por obra.
+Cada obra pode ter 7 disciplinas, na ordem: **Arquitetônico → Fachada → Layout → Climatização → Prevenção de incêndio → Elétrico → Comunicação visual**. No cadastro da obra, marque em **Projetos inclusos nesta obra** quais delas a obra terá; só as marcadas aparecem nas abas. Cada obra também tem o **engenheiro responsável** (Juliano, Mateus ou Joel; lista editável em **Dados**).
 
-**Geral**: as complementares (climatização, prevenção e elétrico) começam quando o layout é recebido, com as informações importantes: área total, área de venda e cidade/UF. A data de layout recebido pode ser preenchida à mão ou é preenchida sozinha quando a disciplina Layout é entregue.
+**Geral**: as complementares (climatização, prevenção e elétrico) começam quando o layout é recebido, com as informações importantes: área total, área de venda e cidade/UF. Quando a obra inclui o projeto de Layout, as complementares ficam em "Aguardando layout" até ele ser entregue (a data de entrega vira a data de layout recebido). Quando o Layout não faz parte da obra, as complementares já começam liberadas.
 
 Arquitetônico, Fachada, Layout e Comunicação visual têm um passo a passo inicial genérico (terminando em gerar PDF e enviar no grupo e no Drive), que pode ser ajustado em `app.js`.
 

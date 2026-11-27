@@ -55,6 +55,7 @@
         <select id="f-status"></select>
         <select id="f-disc"></select>
         <select id="f-uf"></select>
+        <select id="f-eng"></select>
         <label class="chk"><input type="checkbox" id="f-atraso"> Só atrasados</label>
       </div>
       <div class="card flush">
@@ -130,6 +131,12 @@
           </div>
         </div>
         <div class="card">
+          <h2>Engenheiros responsáveis pelas obras</h2>
+          <p>Opções do campo “Eng. responsável pela obra” (um por linha).</p>
+          <textarea id="inp-engenheiros" rows="4"></textarea>
+          <div class="row"><button class="btn" id="btn-salvar-engenheiros">Salvar lista</button></div>
+        </div>
+        <div class="card">
           <h2>Responsáveis</h2>
           <p>Nomes sugeridos no campo “Responsável” das disciplinas (um por linha).</p>
           <textarea id="inp-equipe" rows="5"></textarea>
@@ -156,7 +163,7 @@
         <button type="button" class="icon" data-close aria-label="Fechar">×</button>
       </header>
       <div class="dlg-body">
-        <h3 class="sub">Geral: dados do layout</h3>
+        <h3 class="sub">Dados da obra</h3>
         <fieldset class="grid-form">
           <label>Código<input name="codigo" placeholder="ex.: GZ-2026-014"></label>
           <label class="span-2">Loja / unidade<input name="nome" required placeholder="ex.: Loja 312 – Centro"></label>
@@ -166,10 +173,13 @@
           <datalist id="dl-cidades"></datalist>
           <label>Área total (m²)<input name="areaTotal" type="number" min="0" step="any"></label>
           <label>Área de venda (m²)<input name="areaVenda" type="number" min="0" step="any"></label>
-          <label>Layout recebido em<input name="layout" type="date"></label>
           <label>Entrega final<input name="prazoFinal" type="date"></label>
           <label>Status<select name="status"></select></label>
-          <label>Contato Gazin<input name="contato" placeholder="nome / setor"></label>
+          <label class="span-2">Eng. responsável pela obra<select name="engenheiro"></select></label>
+          <div class="span-4 inclusos">
+            <span>Projetos inclusos nesta obra</span>
+            <div class="inclusos-lista" id="inclusos"></div>
+          </div>
           <label class="span-4">Pasta no Drive (link)<input name="drive" type="url" placeholder="https://drive.google.com/…"></label>
           <label class="span-4">Informações importantes<textarea name="obs" rows="2"></textarea></label>
         </fieldset>
