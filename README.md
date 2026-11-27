@@ -53,6 +53,7 @@ No primeiro acesso o sistema carrega alguns projetos de exemplo; apague-os em **
 ├── index.html   # estrutura das telas
 ├── styles.css   # visual
 ├── app.js       # lógica, fluxo de cada disciplina, cálculos e persistência
+├── assets/      # logo Gazin Expansão
 └── README.md
 ```
 
