@@ -41,7 +41,6 @@ p { color: var(--muted); margin: 0 0 12px; }
 .brand-logo { display: block; height: 40px; width: auto; }
 .brand-texto { padding-left: 12px; border-left: 1px solid rgba(255,255,255,.3); }
 .brand strong { display: block; font-size: 15px; }
-.brand small { opacity: .8; font-size: 11px; }
 .tabs { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
 .tab {
   border: 0; background: transparent; color: #fff; opacity: .75;
@@ -194,7 +193,6 @@ fieldset { border: 0; padding: 0; margin: 0; }
 /* ---------- responsivo ---------- */
 @media (max-width: 760px) {
   .brand-logo { height: 32px; }
-  .brand-texto small { display: none; }
   .topbar { padding: 10px 16px; gap: 10px; }
   .tabs { order: 3; flex-basis: 100%; overflow-x: auto; flex-wrap: nowrap; }
   #btn-novo { margin-left: auto; }
