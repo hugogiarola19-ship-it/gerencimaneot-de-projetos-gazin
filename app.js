@@ -66,9 +66,44 @@ TUG PORTA 220V; F+F+T; B1; 220 V; 6; 40`;
 const PASSO_PDF = { id: 'pdf', nome: 'Gerar PDF' };
 const PASSO_ENVIO = { id: 'envio', nome: 'Enviar no grupo e no Drive' };
 
+// Ordem da obra: arquitetônico → fachada → layout → complementares (dependem do layout) → comunicação visual.
+// Os passos das disciplinas sem fluxo detalhado são um ponto de partida e podem ser ajustados aqui.
 const DISCIPLINAS = {
+  arquitetonico: {
+    nome: 'Arquitetônico',
+    sigla: 'ARQ',
+    cor: 'var(--c-arquitetonico)',
+    passos: [
+      { id: 'levantamento', nome: 'Levantamento / informações do terreno ou imóvel' },
+      { id: 'estudo', nome: 'Estudo preliminar' },
+      { id: 'executivo', nome: 'Projeto executivo (plantas, cortes e elevações)' },
+      PASSO_PDF, PASSO_ENVIO
+    ]
+  },
+  fachada: {
+    nome: 'Fachada',
+    sigla: 'FAC',
+    cor: 'var(--c-fachada)',
+    passos: [
+      { id: 'proposta', nome: 'Proposta da fachada' },
+      { id: 'detalhamento', nome: 'Detalhamento e medidas' },
+      PASSO_PDF, PASSO_ENVIO
+    ]
+  },
+  layout: {
+    nome: 'Layout',
+    sigla: 'LAY',
+    cor: 'var(--c-layout)',
+    passos: [
+      { id: 'distribuicao', nome: 'Distribuição dos setores, expositores e mobiliário' },
+      { id: 'areas', nome: 'Conferir área total e área de venda' },
+      PASSO_PDF, PASSO_ENVIO
+    ]
+  },
   climatizacao: {
     nome: 'Climatização',
+    sigla: 'CLI',
+    dependeLayout: true,
     cor: 'var(--c-climatizacao)',
     passos: [
       { id: 'calculo', nome: 'Calcular quantidade de ar (área de venda ÷ 57000/700)' },
@@ -78,7 +113,9 @@ const DISCIPLINAS = {
     ]
   },
   prevencao: {
-    nome: 'Prevenção',
+    nome: 'Prevenção de incêndio',
+    sigla: 'PCI',
+    dependeLayout: true,
     cor: 'var(--c-prevencao)',
     passos: [
       { id: 'norma', nome: 'Verificar norma do estado para ocupação C-1 (completo ou simplificado)' },
@@ -91,6 +128,8 @@ const DISCIPLINAS = {
   },
   eletrico: {
     nome: 'Elétrico',
+    sigla: 'ELE',
+    dependeLayout: true,
     cor: 'var(--c-eletrico)',
     passos: [
       { id: 'distribuicao', nome: 'Distribuir lâmpadas, tomadas, pontos de ar e demais pontos (tabela de circuitos)' },
@@ -102,6 +141,16 @@ const DISCIPLINAS = {
       { id: 'quadro-demanda', nome: 'Detalhe: quadro de demanda' },
       { id: 'unifilar', nome: 'Detalhe: diagrama unifilar' },
       { id: 'cotas', nome: 'Cotar todos os pontos elétricos' },
+      PASSO_PDF, PASSO_ENVIO
+    ]
+  },
+  comunicacao: {
+    nome: 'Comunicação visual',
+    sigla: 'CV',
+    cor: 'var(--c-comunicacao)',
+    passos: [
+      { id: 'pecas', nome: 'Definir peças (letreiro, totem, adesivos, sinalização interna)' },
+      { id: 'detalhamento', nome: 'Detalhamento e medidas' },
       PASSO_PDF, PASSO_ENVIO
     ]
   }
@@ -332,12 +381,24 @@ function progresso(p, id) {
 function ajustarEtapa(p, id) {
   const d = p.disciplinas[id];
   const { feitos, total } = contagem(p, id);
-  if (!p.layout && d.etapa <= 1) d.etapa = 0;
-  if (p.layout && d.etapa === 0) d.etapa = 1;
+  const liberada = !DISCIPLINAS[id].dependeLayout || p.layout;
+  if (!liberada && d.etapa <= 1) d.etapa = 0;
+  if (liberada && d.etapa === 0) d.etapa = 1;
   if (feitos > 0 && d.etapa < 2) d.etapa = 2;
   if (total && feitos === total && d.etapa < ETAPA_REVISAO) d.etapa = ULTIMA_ETAPA;
   if (d.etapa === ULTIMA_ETAPA && !d.entregueEm) d.entregueEm = hojeISO();
   if (d.etapa < ULTIMA_ETAPA) d.entregueEm = '';
+}
+
+/* Ajusta todas as disciplinas; quando o projeto de layout é entregue, ele vira o "layout recebido" das complementares */
+function ajustarProjeto(p) {
+  DISC_IDS.forEach(id => ajustarEtapa(p, id));
+  const lay = p.disciplinas.layout;
+  if (lay.ativa && lay.etapa === ULTIMA_ETAPA && !p.layout) {
+    p.layout = lay.entregueEm || hojeISO();
+    registrar(p, `Layout entregue: complementares liberadas (${fmtData(p.layout)})`);
+    DISC_IDS.forEach(id => ajustarEtapa(p, id));
+  }
 }
 
 /* Disciplina considerada "em aberto" (conta para prazos e atrasos) */
@@ -445,11 +506,14 @@ function itemPrazo({ p, id, d }) {
 function preencherFiltros() {
   $('#f-status').innerHTML = '<option value="">Todos os status</option>' + STATUS.map(s => `<option>${s}</option>`).join('');
   $('#f-disc').innerHTML = '<option value="">Todas as disciplinas</option>' + DISC_IDS.map(id => `<option value="${id}">${DISCIPLINAS[id].nome}</option>`).join('');
+  $('#legenda-etapas').innerHTML =
+    DISC_IDS.map(id => `<span><b>${DISCIPLINAS[id].sigla}</b> ${DISCIPLINAS[id].nome}</span>`).join('') +
+    '<span class="spacer"></span>' +
+    ETAPAS.map(e => `<span><i style="background:${e.cor}"></i>${e.nome}</span>`).join('');
   ['#q-disc', '#p-disc'].forEach(sel => {
     $(sel).innerHTML = `<button class="active" data-v="">Todas</button>` +
       DISC_IDS.map(id => `<button data-v="${id}">${DISCIPLINAS[id].nome}</button>`).join('');
   });
-  $('#th-disc').outerHTML = DISC_IDS.map(id => `<th>${DISCIPLINAS[id].nome}</th>`).join('');
 }
 
 function renderProjetos() {
@@ -474,13 +538,13 @@ function renderProjetos() {
     <td>${esc(p.nome)}<small>${esc(p.tipo)}</small></td>
     <td>${esc(p.cidade)}${p.uf ? '/' + esc(p.uf) : ''}</td>
     <td>${p.areaVenda ? num0.format(p.areaVenda) : '—'} / ${p.areaTotal ? num0.format(p.areaTotal) : '—'}</td>
-    ${DISC_IDS.map(id => {
+    <td><div class="chips">${DISC_IDS.filter(id => p.disciplinas[id].ativa).map(id => {
       const d = p.disciplinas[id];
-      if (!d.ativa) return '<td><span class="tag na">não se aplica</span></td>';
       const { feitos, total } = contagem(p, id);
-      return `<td><span class="tag dot" style="color:${ETAPAS[d.etapa].cor}">${ETAPAS[d.etapa].nome}</span>
-        <small>${feitos}/${total} passos · ${d.etapa === ULTIMA_ETAPA ? 'em ' + fmtData(d.entregueEm) : tagPrazo(p, d)}</small></td>`;
-    }).join('')}
+      const sit = d.etapa === ULTIMA_ETAPA ? 'entregue em ' + fmtData(d.entregueEm) : d.prazo ? 'prazo ' + fmtData(d.prazo) : 'sem prazo';
+      return `<span class="chip${atrasada(p, d) ? ' atrasado' : ''}" style="--c:${ETAPAS[d.etapa].cor}"
+        title="${DISCIPLINAS[id].nome}: ${ETAPAS[d.etapa].nome} · ${feitos}/${total} passos · ${sit}">${DISCIPLINAS[id].sigla}</span>`;
+    }).join('')}</div></td>
     <td><span class="tag dot st-${p.status}">${p.status}</span></td>
   </tr>`).join('');
   $('#empty-projetos').hidden = lista.length > 0;
@@ -553,6 +617,7 @@ function ligarArrastar() {
       d.etapa = nova;
       d.entregueEm = nova === ULTIMA_ETAPA ? (d.entregueEm || hojeISO()) : '';
       if (nova === ETAPA_REVISAO) d.revisao = (+d.revisao || 0) + 1;
+      if (id === 'layout') ajustarProjeto(p);
       registrar(p, `${DISCIPLINAS[id].nome}: etapa alterada para “${ETAPAS[nova].nome}”${nova === ETAPA_REVISAO ? ` (R${String(d.revisao).padStart(2, '0')})` : ''}`);
       salvar();
       toast(`${DISCIPLINAS[id].nome} → ${ETAPAS[nova].nome}`);
@@ -709,7 +774,7 @@ function renderDisciplinasForm() {
           <label>Prazo de entrega<input type="date" data-f="prazo" value="${esc(d.prazo)}"></label>
           <label>Revisão nº<input type="number" min="0" data-f="revisao" value="${esc(d.revisao)}"></label>
           <label>Valor (R$)<input type="number" min="0" step="any" data-f="valor" value="${esc(d.valor)}"></label>
-          ${extras[id](d)}
+          ${extras[id] ? extras[id](d) : ''}
         </div>
         <h3 class="sub">Passo a passo</h3>
         <ol class="checklist">${cfg.passos.map(s =>
@@ -797,7 +862,7 @@ function salvarProjeto() {
   const idx = state.projetos.findIndex(p => p.id === editando.id);
   const antigo = idx >= 0 ? state.projetos[idx] : null;
 
-  DISC_IDS.forEach(id => ajustarEtapa(editando, id));
+  ajustarProjeto(editando);
 
   if (antigo) {
     if (!antigo.layout && editando.layout) registrar(editando, `Layout recebido em ${fmtData(editando.layout)}`);
@@ -889,22 +954,26 @@ function exemplos() {
   return [
     { codigo: 'GZ-26-001', nome: 'Loja nova – Av. Brasil', cidade: 'Campo Grande', uf: 'MS', tipo: 'Loja nova', areaTotal: 1250, areaVenda: 980,
       layout: d(-6), prazoFinal: d(25), contato: 'Eng. obras Gazin',
-      disciplinas: { climatizacao: disc(2, 2, ['calculo', 'distribuicao']), prevencao: disc(2, 9, ['norma']), eletrico: disc(1, 16) } },
+      disciplinas: { arquitetonico: disc(4, -20, todos('arquitetonico')), fachada: disc(4, -15, todos('fachada')), layout: disc(4, -6, todos('layout')),
+        climatizacao: disc(2, 2, ['calculo', 'distribuicao']), prevencao: disc(2, 9, ['norma']), eletrico: disc(1, 16), comunicacao: disc(2, 20, ['pecas']) } },
     { codigo: 'GZ-26-002', nome: 'Reforma loja 218', cidade: 'Cuiabá', uf: 'MT', tipo: 'Reforma de loja', areaTotal: 620, areaVenda: 540,
       layout: d(-15), prazoFinal: d(5),
-      disciplinas: { climatizacao: disc(4, -6, todos('climatizacao')), prevencao: disc(2, -1, ['norma', 'sinalizacao', 'iluminacao']),
-        eletrico: disc(2, 4, ['distribuicao', 'caixa', 'leg-condutos']) } },
+      disciplinas: { arquitetonico: off(), fachada: disc(4, -10, todos('fachada')), layout: disc(4, -15, todos('layout')),
+        climatizacao: disc(4, -6, todos('climatizacao')), prevencao: disc(2, -1, ['norma', 'sinalizacao', 'iluminacao']),
+        eletrico: disc(2, 4, ['distribuicao', 'caixa', 'leg-condutos']), comunicacao: disc(1, 8) } },
     { codigo: 'GZ-26-003', nome: 'Loja nova – Centro', cidade: 'Porto Velho', uf: 'RO', tipo: 'Loja nova', areaTotal: 1480, areaVenda: 1150,
       prazoFinal: d(45),
-      disciplinas: { climatizacao: disc(0, 12), prevencao: disc(0, 18), eletrico: disc(0, 25) } },
+      disciplinas: { arquitetonico: disc(2, 3, ['levantamento', 'estudo']), fachada: disc(1, 10), layout: disc(1, 8),
+        climatizacao: disc(0, 12), prevencao: disc(0, 18), eletrico: disc(0, 25), comunicacao: disc(1, 35) } },
     { codigo: 'GZ-26-004', nome: 'Ampliação loja 145', cidade: 'Goiânia', uf: 'GO', tipo: 'Ampliação', areaTotal: 900, areaVenda: 700,
       layout: d(-20), prazoFinal: d(3),
-      disciplinas: { climatizacao: disc(4, -10, todos('climatizacao')), prevencao: disc(3, 2, todos('prevencao')),
-        eletrico: disc(2, 3, todos('eletrico').slice(0, 8)) } }
+      disciplinas: { arquitetonico: disc(4, -30, todos('arquitetonico')), fachada: off(), layout: disc(4, -20, todos('layout')),
+        climatizacao: disc(4, -10, todos('climatizacao')), prevencao: disc(3, 2, todos('prevencao')),
+        eletrico: disc(2, 3, todos('eletrico').slice(0, 8)), comunicacao: off() } }
   ].map(p => {
     const n = normalizarProjeto(p);
-    DISC_IDS.forEach(id => ajustarEtapa(n, id));
     registrar(n, 'Projeto de exemplo');
+    ajustarProjeto(n);
     return n;
   });
 }

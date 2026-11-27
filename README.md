@@ -2,7 +2,11 @@
 
 Sistema web para acompanhar os projetos complementares das unidades Gazin, seguindo o fluxo de trabalho:
 
-**Geral**: o projeto começa quando o layout é recebido, com as informações importantes: área total, área de venda e cidade/UF.
+Cada obra pode ter 7 disciplinas, na ordem: **Arquitetônico → Fachada → Layout → Climatização → Prevenção de incêndio → Elétrico → Comunicação visual**. Cada uma pode ser ligada ou desligada por obra.
+
+**Geral**: as complementares (climatização, prevenção e elétrico) começam quando o layout é recebido, com as informações importantes: área total, área de venda e cidade/UF. A data de layout recebido pode ser preenchida à mão ou é preenchida sozinha quando a disciplina Layout é entregue.
+
+Arquitetônico, Fachada, Layout e Comunicação visual têm um passo a passo inicial genérico (terminando em gerar PDF e enviar no grupo e no Drive), que pode ser ajustado em `app.js`.
 
 1. **Climatização**
    - quantidade de ar calculada **automaticamente**: área de venda ÷ (57000/700), com duas casas decimais (sugere o nº de equipamentos arredondando para cima, que pode ser alterado);

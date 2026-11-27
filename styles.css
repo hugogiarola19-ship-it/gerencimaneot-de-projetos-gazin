@@ -10,9 +10,13 @@
   --ok: #12925a;
   --alerta: #d97706;
   --erro: #d92d20;
+  --c-arquitetonico: #7c5cbf;
+  --c-fachada: #8b6a45;
+  --c-layout: #c8467f;
   --c-eletrico: #e8a200;
   --c-climatizacao: #0e8fc7;
   --c-prevencao: #d92d20;
+  --c-comunicacao: #14a39a;
   --radius: 10px;
   --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
 }
@@ -94,7 +98,7 @@ textarea { resize: vertical; }
 .chk { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 .chk input { width: auto; }
 
-.seg { display: inline-flex; background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 2px; }
+.seg { display: inline-flex; flex-wrap: wrap; background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 2px; }
 .seg button { border: 0; background: none; font: inherit; padding: 6px 12px; border-radius: 6px; cursor: pointer; color: var(--muted); }
 .seg button.active { background: var(--azul); color: #fff; }
 
@@ -105,7 +109,7 @@ textarea { resize: vertical; }
 .kpi strong { font-size: 24px; }
 .kpi.alerta strong { color: var(--erro); }
 
-.disc-row { display: grid; grid-template-columns: 110px 1fr 120px; gap: 10px; align-items: center; margin-bottom: 12px; }
+.disc-row { display: grid; grid-template-columns: 180px 1fr 120px; gap: 10px; align-items: center; margin-bottom: 12px; }
 .disc-row > strong { white-space: nowrap; }
 .disc-row .meta { color: var(--muted); font-size: 12px; text-align: right; }
 .bar { height: 10px; background: #edf0f5; border-radius: 99px; overflow: hidden; }
@@ -171,8 +175,9 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .span-2 { grid-column: span 2; }
 .span-4 { grid-column: span 4; }
 
-.disc-tabs { display: flex; gap: 6px; margin: 20px 0 0; border-bottom: 1px solid var(--borda); }
-.disc-tab { border: 0; background: none; font: inherit; font-weight: 600; padding: 10px 14px; cursor: pointer; color: var(--muted); border-bottom: 3px solid transparent; display: flex; align-items: center; gap: 6px; }
+.disc-tabs { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 20px 0 0; border-bottom: 1px solid var(--borda); }
+.disc-tab { white-space: nowrap; }
+.disc-tab { border: 0; background: none; font: inherit; font-weight: 600; padding: 9px 11px; cursor: pointer; color: var(--muted); border-bottom: 3px solid transparent; display: flex; align-items: center; gap: 6px; }
 .disc-tab.active { color: var(--texto); border-color: var(--cor); }
 .disc-panel { display: none; padding: 16px 0 4px; }
 .disc-panel.active { display: block; }
@@ -201,7 +206,7 @@ fieldset { border: 0; padding: 0; margin: 0; }
   .grid-form { grid-template-columns: 1fr 1fr; }
   .span-4 { grid-column: span 2; }
   .checklist { columns: 1; }
-  .disc-row { grid-template-columns: 120px 1fr; }
+  .disc-row { grid-template-columns: 1fr; gap: 4px; }
   .disc-row .meta { grid-column: span 2; text-align: left; }
 }
 
@@ -250,3 +255,12 @@ code { background: #eef1f6; padding: 1px 4px; border-radius: 4px; font-size: 12p
 .dlg-confirm { width: min(420px, 92vw); }
 .dlg-confirm form { padding: 20px; gap: 16px; }
 .dlg-confirm p { color: var(--texto); margin: 0; font-size: 14px; }
+
+/* ---------- siglas das disciplinas na tabela ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 4px; max-width: 260px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600;
+  background: color-mix(in srgb, var(--c) 14%, #fff); color: var(--texto); border: 1px solid color-mix(in srgb, var(--c) 45%, #fff); }
+.chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+.chip.atrasado { border-color: var(--erro); box-shadow: 0 0 0 1px var(--erro) inset; }
+.legenda-etapas { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--muted); padding: 10px 12px; border-top: 1px solid var(--borda); }
+.legenda-etapas i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }
