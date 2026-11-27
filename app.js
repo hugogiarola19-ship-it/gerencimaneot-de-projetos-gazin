@@ -716,8 +716,25 @@ function renderDados() {
       ${NORMAS[uf].url ? `<a href="${NORMAS[uf].url}" target="_blank" rel="noopener">${esc(NORMAS[uf].nome)} ↗</a>` : esc(NORMAS[uf].nome)}</small></div>`).join('');
 }
 
-function baixar(nome, conteudo, tipo) {
-  const blob = new Blob([conteudo], { type: tipo });
+/* Na página publicada no claude.ai o download comum é bloqueado; lá o arquivo é entregue pelo recurso de downloads.
+   Fora dela (GitHub Pages, index.html local) window.claude não existe e vale o download comum. */
+const downloadsPronto = window.claude?.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
+
+async function baixar(nome, conteudo, tipo) {
+  const blob = conteudo instanceof Blob ? conteudo : new Blob([conteudo], { type: tipo });
+  const downloads = await downloadsPronto;
+  if (downloads) {
+    try {
+      await downloads.save({ filename: nome, data: blob });
+      toast('Arquivo salvo.');
+    } catch (err) {
+      if (err?.code === 'declined') return;
+      if (err?.code === 'rate_limited') toast('Já há um download aguardando confirmação. Tente de novo em instantes.');
+      else if (err?.code === 'host_unavailable') toast('Este aplicativo não salva arquivos. Abra o sistema no navegador ou no computador.');
+      else toast('Não foi possível baixar o arquivo aqui.');
+    }
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = nome;
@@ -1261,7 +1278,6 @@ function renderRelatorio() {
     $('#r-fim').value = s.fim;
   }
   if (!relTituloEditado) $('#r-titulo').value = tituloSemana($('#r-ini').value, $('#r-fim').value);
-  $('#r-aviso').hidden = window.self === window.top;
 
   const dados = dadosRelatorio();
   const meta = (parseFloat($('#r-meta').value) || 0) / 100;
@@ -1369,8 +1385,8 @@ async function gerarApresentacao() {
   s.addText('Obrigado!!', { x: 0, y: 3.04, w: 20, h: 1.61, align: 'center', valign: 'middle', fontFace: F, fontSize: 54, bold: true, color: '000000' });
 
   const nomeArquivo = `INDICADORES - EQUIPE PROJETO - ${titulo.replace(/\[|\]/g, '').replace(/\s+de\s+\d+\s+a\s+\d+/, '').trim()}.pptx`;
-  await pptx.writeFile({ fileName: nomeArquivo });
-  toast('Apresentação gerada.');
+  const arquivo = await pptx.write({ outputType: 'blob' });
+  await baixar(nomeArquivo, arquivo, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
 }
 
 /* =========================================================

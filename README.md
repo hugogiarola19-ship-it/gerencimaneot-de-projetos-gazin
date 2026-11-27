@@ -47,7 +47,7 @@ Passos, etapas e fórmulas ficam no topo de `app.js`.
 - Cada disciplina de cada obra tem um **cronômetro** (Iniciar / Pausar), que **nunca é zerado**: ele acumula o tempo de todas as versões. Ao iniciar um cronômetro, o que estava rodando é pausado. O cronômetro rodando aparece no topo do sistema, e o tempo é salvo na hora, mesmo sem clicar em Salvar. Tempo esquecido pode ser somado em **Lançar tempo**.
 - A aba **Relatório** monta a apresentação semanal de indicadores da equipe no mesmo formato usado com o gerente: capa, itens avaliados, um slide por disciplina (filiais, versões, m² de área de venda, minutos de todas as versões, minutos por m² e taxa de assertividade = 1 ÷ versões), média geral e encerramento. Entram as disciplinas com pelo menos 1 minuto de cronômetro na semana ou entregues nela; cada linha pode ser desmarcada. O botão **Gerar apresentação (.pptx)** baixa o arquivo.
 - Versões = revisão + 1 (o campo "Revisão nº" de cada disciplina; ao arrastar um cartão para "Revisão / ajustes" ele soma uma revisão).
-- A apresentação é gerada no navegador com a biblioteca PptxGenJS (MIT), guardada em `assets/vendor/`.
+- A apresentação é gerada no navegador com a biblioteca PptxGenJS (MIT), guardada em `assets/vendor/`. Na página publicada no claude.ai os arquivos (.pptx, .csv, .json) são entregues pelo recurso de downloads da página, com uma confirmação antes de salvar.
 
 ## Onde ficam os dados
 
