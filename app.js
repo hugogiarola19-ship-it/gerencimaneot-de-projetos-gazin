@@ -167,7 +167,7 @@ const ETAPAS = [
 const ULTIMA_ETAPA = ETAPAS.length - 1;
 const ETAPA_REVISAO = 3;
 
-const TIPOS = ['Loja nova', 'Reforma de loja', 'Ampliação', 'Centro de distribuição', 'Escritório / administrativo', 'Outro'];
+const TIPOS = ['Loja nova', 'Reforma de loja', 'Ampliação', 'Troca de prédio', 'Centro de distribuição', 'Escritório / administrativo', 'Outro'];
 const STATUS = ['Ativo', 'Pausado', 'Concluído', 'Cancelado'];
 const CAMPOS_GERAIS = ['codigo', 'nome', 'tipo', 'cidade', 'uf', 'areaTotal', 'areaVenda', 'layout', 'prazoFinal', 'status', 'drive', 'contato', 'obs'];
 
@@ -736,12 +736,22 @@ function abrirProjeto(id, disc) {
   const ufs = editando.uf && !UFS.includes(editando.uf) ? [...UFS, editando.uf] : UFS;
   f.uf.innerHTML = '<option value="">—</option>' + ufs.map(u => `<option value="${u}">${u}${ESTADOS[u] ? ' – ' + ESTADOS[u] : ''}</option>`).join('');
   CAMPOS_GERAIS.forEach(k => { f[k].value = editando[k] ?? ''; });
+  atualizarCidades(false);
   $('#btn-excluir').hidden = !orig;
 
   renderDisciplinasForm();
   renderHistorico();
   atualizarCalculos();
   $('#dlg').showModal();
+}
+
+/* Sugere no campo Cidade só os municípios da UF escolhida; ao trocar de UF, limpa a cidade de outro estado */
+function atualizarCidades(limpar) {
+  const f = $('#form-projeto');
+  const lista = (typeof CIDADES !== 'undefined' && CIDADES[f.uf.value]) || [];
+  $('#dl-cidades').innerHTML = lista.map(c => `<option value="${esc(c)}">`).join('');
+  f.cidade.placeholder = !f.uf.value ? 'Escolha a UF primeiro' : lista.length ? `Digite (${lista.length} cidades)` : '';
+  if (limpar && f.cidade.value && lista.length && !lista.includes(f.cidade.value)) f.cidade.value = '';
 }
 
 function renderDisciplinasForm() {
@@ -901,6 +911,7 @@ function ligarModal() {
   });
 
   $('#form-projeto').addEventListener('input', atualizarCalculos);
+  $('#form-projeto').uf.addEventListener('change', () => atualizarCidades(true));
   $('#form-projeto').addEventListener('change', e => {
     if (e.target.dataset.f === 'ativa') {
       const painel = e.target.closest('.disc-panel');
