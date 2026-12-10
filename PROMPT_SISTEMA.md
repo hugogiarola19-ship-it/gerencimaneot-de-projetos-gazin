@@ -9,27 +9,29 @@ Este arquivo descreve o sistema completo para que outra IA consiga recriá-lo do
    - `assets/logo-gazin-expansao.png` (logo do topo);
    - `cidades.js` (lista de municípios do IBGE dos 10 estados);
    - opcional: a apresentação de exemplo `INDICADORES - EQUIPE PROJETO - NOVEMBRO SEMANA 03.pptx`.
-3. Se a IA cortar a resposta ou disser que o pedido é grande demais, peça por partes, nesta ordem (o próprio prompt já orienta isso):
-   - Parte 1: estrutura, cadastro de obra, disciplinas, etapas e as abas Projetos, Quadro e Prazos;
-   - Parte 2: cálculos automáticos (climatização, prevenção, elétrico);
-   - Parte 3: cronômetro e relatório semanal em PowerPoint;
-   - Parte 4: aba Dados, painel e dados de exemplo.
+3. Se a IA cortar a resposta ou disser que o pedido é grande demais, peça por partes (o próprio prompt já orienta isso no fim).
 4. Use a seção **"Testes de aceite"** do final para conferir se a IA acertou.
+5. O sistema funciona em dois modos: **sem banco** (dados só no navegador) e **com banco** (Supabase, compartilhado com login). Se a IA interna da Gazin não for usar o Supabase, peça para ela entregar só o modo sem banco (seções 1 a 11, 14 e 16) e ignorar as seções 12 e 13.
 
 ---
 
 `=================== INÍCIO DO PROMPT ===================`
 
-Você é um desenvolvedor web sênior. Crie um sistema web completo de **gestão de projetos de engenharia** para o departamento **Gazin Expansão** (rede de lojas Gazin). A equipe faz os projetos de cada obra (loja nova, reforma etc.): arquitetônico, fachada, layout, climatização, prevenção de incêndio, elétrico e comunicação visual. O sistema acompanha cada obra e cada disciplina, faz cálculos automáticos de engenharia, cronometra o tempo gasto e gera o relatório semanal em PowerPoint para o gerente.
+Você é um desenvolvedor web sênior. Crie um sistema web completo de **gestão de projetos de engenharia** para o departamento **Gazin Expansão** (rede de lojas Gazin). A equipe faz os projetos de cada obra (loja nova, reforma etc.): arquitetônico, fachada, layout, climatização, prevenção de incêndio, elétrico e comunicação visual. O sistema acompanha cada obra e cada disciplina, faz cálculos automáticos de engenharia, cronometra o tempo gasto por pessoa, gera o relatório semanal em PowerPoint para o gerente, guarda tudo num banco de dados compartilhado com login e pode ser instalado como aplicativo.
 
 Siga **exatamente** as regras, fórmulas, textos e tabelas abaixo. Onde algo não estiver especificado, escolha a solução mais simples e diga o que escolheu. Toda a interface em **português do Brasil**.
 
 ## 1. Tecnologia e restrições
 
-- Site estático: **HTML, CSS e JavaScript puro**, sem framework, sem build, sem servidor. Arquivos: `index.html`, `styles.css`, `app.js`, `cidades.js` e `assets/` (logo e bibliotecas).
+- Site estático: **HTML, CSS e JavaScript puro**, sem framework, sem build, sem servidor próprio. Arquivos: `index.html`, `styles.css`, `app.js`, `cidades.js`, `supabase-config.js`, `manifest.webmanifest`, `sw.js`, a pasta `supabase/` (script do banco) e `assets/` (logo, ícones e bibliotecas).
 - Precisa funcionar abrindo o `index.html` direto no navegador e também publicado no GitHub Pages.
-- Dados salvos no **localStorage** do navegador (chave `gazin-complementares-v2`), num único objeto JSON. Ler e gravar sempre com try/catch.
-- Única biblioteca externa: **PptxGenJS 3.12.0** (licença MIT) para gerar o .pptx. Guarde o arquivo `pptxgen.bundle.js` dentro de `assets/vendor/` (não dependa de CDN). Fonte Inter do Google Fonts, com fallback `system-ui, sans-serif`.
+- Bibliotecas externas, baixadas e guardadas em `assets/vendor/` (não dependa de CDN):
+  - **PptxGenJS 3.12.0** (MIT) — gera o .pptx;
+  - **@supabase/supabase-js 2.x** (MIT), build UMD que expõe `window.supabase` — banco de dados.
+  - Fonte Inter do Google Fonts, com fallback `system-ui, sans-serif`.
+- **Dois modos de persistência:**
+  - **Sem banco** (arquivo `supabase-config.js` com os campos em branco): tudo no **localStorage** (chave `gazin-complementares-v2`), num único objeto JSON, lido e gravado com try/catch. É como o sistema abre fora da rede ou sem Supabase.
+  - **Com banco** (endereço e chave preenchidos): login por e-mail e dados no Supabase (seção 12).
 - Nunca use `alert()`, `confirm()` ou `prompt()`: confirmações são um diálogo da própria página (`<dialog>` com botões "Cancelar" e o verbo da ação, ex.: "Excluir").
 - Avisos curtos aparecem num "toast" no rodapé por ~2,5 s (ex.: "Projeto salvo.").
 - Responsivo: funciona em celular (≈390 px) sem rolagem horizontal da página; tabelas largas rolam dentro do próprio quadro.
@@ -42,7 +44,7 @@ Siga **exatamente** as regras, fórmulas, textos e tabelas abaixo. Onde algo nã
   - fundo `#f3f5f9`, cartões `#ffffff`, texto `#1d2433`, texto secundário `#667085`, bordas `#e2e6ee`;
   - ok `#12925a`, alerta `#d97706`, erro `#d92d20`.
 - Cor de cada disciplina: Arquitetônico `#7c5cbf`, Fachada `#8b6a45`, Layout `#c8467f`, Climatização `#0e8fc7`, Prevenção de incêndio `#d92d20`, Elétrico `#e8a200`, Comunicação visual `#14a39a`.
-- Topo fixo azul: logo "Gazin Expansão" à esquerda (imagem com fundo transparente, 40 px de altura; 32 px no celular), separador fino, título **"Gestão de Projetos"**, abas, indicador do cronômetro (quando houver um rodando) e o botão amarelo **"+ Novo projeto"** à direita.
+- Topo fixo azul: logo "Gazin Expansão" à esquerda (imagem com fundo transparente, 40 px de altura; 32 px no celular), separador fino, título **"Gestão de Projetos"**, abas, indicador do cronômetro (quando houver um rodando), botão "⬇ Instalar app" (quando o navegador permitir), o usuário logado com indicador "● Salvo" e botão "Sair" (no modo com banco) e o botão amarelo **"+ Novo projeto"** à direita.
 - Abas: **Painel, Projetos, Quadro, Prazos, Relatório, Dados**.
 - Cartões brancos com borda e sombra leve, cantos de 10 px. Título da aba do navegador: "Gestão de Projetos Gazin".
 
@@ -67,7 +69,7 @@ Cada obra pode ter estas 7 disciplinas, sempre nesta ordem. Cada uma tem uma **s
 6. **Elétrico** (ELE) — *depende do layout*: Distribuir lâmpadas, tomadas, pontos de ar e demais pontos (tabela de circuitos) → Detalhe: caixa → Detalhe: legenda de condutos → Detalhe: legenda de fios → Detalhe: legenda de peças → Detalhe: quadro de cargas → Detalhe: quadro de demanda → Detalhe: diagrama unifilar → Cotar todos os pontos elétricos → Gerar PDF → Enviar no grupo e no Drive.
 7. **Comunicação visual** (CV): Definir peças (letreiro, totem, adesivos, sinalização interna) → Detalhamento e medidas → Gerar PDF → Enviar no grupo e no Drive.
 
-Deixe a configuração das disciplinas (nome, sigla, cor, passos) num objeto no topo do `app.js`, fácil de editar.
+Deixe a configuração das disciplinas (nome, sigla, cor, `dependeLayout`, passos) num objeto no topo do `app.js`, fácil de editar.
 
 ## 5. Etapas de cada disciplina
 
@@ -96,13 +98,17 @@ state = {
   projetos: [{
     id, codigo, nome, tipo, cidade, uf, areaTotal, areaVenda, prazoFinal, status, engenheiro, drive, obs,
     layout /* data em que o layout saiu (preenchida pela regra acima) */, criadoEm,
+    _rev /* id da última versão enviada ao banco, para ignorar o próprio eco do tempo real */,
     historico: [{ data: 'aaaa-mm-ddThh:mm', texto }],
     disciplinas: {
       arquitetonico: {
         ativa, etapa /* 0..4 */, prazo, responsavel, valor, revisao, feitos: ['id-do-passo', ...], notas, entregueEm,
         equipamentos /* máquinas 57k, só climatização */, equipamentos36 /* só climatização */,
         classificacao /* 'auto' | 'completo' | 'simplificado', só prevenção */, circuitosAr /* só elétrico */,
-        tempo: { sessoes: [{ ini: ISO, fim: ISO, manual?: true }], rodando: ISO | null }
+        tempo: {
+          sessoes: [{ ini: ISO, fim: ISO, por?: 'email', manual?: true }],
+          ativos: { 'email-de-quem-esta-rodando': ISO-do-inicio, ... }  // um cronômetro por pessoa
+        }
       },
       fachada: {...}, layout: {...}, climatizacao: {...}, prevencao: {...}, eletrico: {...}, comunicacao: {...}
     }
@@ -110,7 +116,7 @@ state = {
 }
 ```
 
-Ao carregar, normalize dados antigos ou incompletos (campos faltando recebem o padrão). O histórico registra automaticamente: projeto cadastrado, mudança de etapa ("Climatização: etapa alterada para “Em andamento”"), disciplina incluída/removida, PDF enviado no grupo e no Drive (quando o passo "envio" é marcado), mudança de status e tempo lançado no cronômetro.
+Ao carregar, normalize dados antigos ou incompletos (campos faltando recebem o padrão). Se um `tempo` antigo tiver `rodando` (formato antigo, um só cronômetro), converta para `ativos` sob o e-mail de quem está usando (ou "local" sem banco). O histórico registra automaticamente: projeto cadastrado, mudança de etapa ("Climatização: etapa alterada para “Em andamento”"), disciplina incluída/removida, PDF enviado no grupo e no Drive (quando o passo "envio" é marcado), mudança de status e tempo lançado no cronômetro.
 
 ## 7. Cadastro da obra (janela "Novo projeto" / editar)
 
@@ -207,18 +213,19 @@ Geração do quadro de cada obra:
 - Os circuitos são numerados de 1 em diante. Colunas: Circ. | Descrição | Esquema | Método | Tensão | Seção (mm²) | Disj. (A). Linhas de ar com fundo levemente azulado.
 - Cartão: "32 circuitos" e "13 circuito(s) de ar (da climatização)". Ex.: 13 máquinas → 27 − 8 + 13 = 32 circuitos.
 
-## 9. Cronômetro (por disciplina de cada obra; nunca zera)
+## 9. Cronômetro (um por pessoa, por disciplina de cada obra; nunca zera)
 
-- No topo de cada aba de disciplina: mostrador grande **HH:MM:SS** (total acumulado de todas as versões), o texto "Tempo total, todas as versões", "Esta semana: 2h06" (a partir de segunda-feira 00:00) e o botão **▶ Iniciar / ⏸ Pausar**.
+- No topo de cada aba de disciplina: mostrador grande **HH:MM:SS** (total acumulado de todas as versões, de todas as pessoas), o texto "Tempo total, todas as versões", "Esta semana: 2h06" (a partir de segunda-feira 00:00), o botão **▶ Iniciar / ⏸ Pausar** e, quando outra pessoa estiver com o cronômetro dessa disciplina ligado, "Rodando também com: ariane".
 - **Não existe botão de zerar.** O tempo só cresce.
-- Guardar como sessões: ao iniciar, grava `rodando = agora (ISO)`; ao pausar, empurra `{ini: rodando, fim: agora}` para `sessoes` e limpa `rodando`. Tempo total = soma das sessões + (agora − rodando, se rodando). Tempo num período = soma das partes das sessões que caem dentro do período.
-- Iniciar/pausar **salva na hora** no localStorage, sem depender do botão Salvar (e Cancelar não desfaz). Ao salvar a obra, o tempo vem sempre do que já está gravado (não pode ser sobrescrito pela cópia em edição).
-- Ao iniciar um cronômetro, qualquer outro que estiver rodando é pausado automaticamente, com aviso "Pausado: GZ-26-001 · Climatização".
-- Se a página for fechada com o cronômetro rodando, ele continua contando (porque usa a hora de início).
+- **Um cronômetro por pessoa**: `tempo.ativos` é um mapa e-mail → hora de início. Iniciar grava `ativos[meu e-mail] = agora`; pausar empurra `{ini, fim, por: meu e-mail}` para `sessoes` e remove a minha entrada de `ativos`. Duas pessoas podem cronometrar a mesma disciplina ao mesmo tempo, cada uma a sua. Sem banco, a "pessoa" é "local".
+- Tempo total = soma das sessões + (agora − início) de cada entrada ativa. Tempo num período = soma das partes que caem no período.
+- Iniciar/pausar **salva na hora** (localStorage ou banco), sem depender do botão Salvar (e Cancelar não desfaz). Ao salvar a obra, o tempo vem sempre do que já está gravado (nunca sobrescrito pela cópia em edição) — assim o cronômetro de outra pessoa não some quando você salva a mesma obra.
+- Ao iniciar o **seu** cronômetro, se **você** já tiver outro rodando, o seu outro é pausado (uma pessoa trabalha em um projeto por vez), com aviso "Pausado: GZ-26-001 · Climatização". O cronômetro das outras pessoas não é afetado.
+- Se a página for fechada com o cronômetro rodando, ele continua contando (usa a hora de início).
 - **Lançar tempo** (área recolhível): campo "min" + "Adicionar" — cria uma sessão manual terminando agora com essa duração e registra no histórico "Climatização: 30 min lançados no cronômetro". Só soma, nunca subtrai.
 - Obra ainda não salva: no lugar do botão, "Salve o projeto para usar o cronômetro."
-- Quando há um cronômetro rodando, o topo do sistema mostra um botão "⏱ GZ-26-003 · Arquitetônico 05:06:01" que abre a obra naquela disciplina. Tudo atualiza a cada 1 segundo. Mostrador e aba ficam verdes quando rodando.
-- No quadro (kanban), cartões com tempo mostram "⏱ 4h10" (verde se rodando).
+- Quando **você** tem um cronômetro rodando, o topo do sistema mostra um botão "⏱ GZ-26-003 · Arquitetônico 05:06:01" que abre a obra naquela disciplina. Tudo atualiza a cada 1 segundo. Mostrador e aba ficam verdes quando há alguém rodando.
+- No quadro (kanban), cartões com tempo mostram "⏱ 4h10" (verde se alguém está rodando).
 
 ## 10. Relatório semanal em PowerPoint (aba "Relatório")
 
@@ -234,7 +241,7 @@ Toda semana a equipe envia ao gerente uma apresentação de indicadores. O siste
 - coluna da disciplina = "Sim";
 - **Versões** = revisão + 1;
 - **M² (Área de venda)** = área de venda com 2 casas (ex.: "285,28"), ou "-";
-- **Média de minutos (todas as versões)** = minutos totais acumulados no cronômetro (todas as semanas), inteiro;
+- **Média de minutos (todas as versões)** = minutos totais acumulados no cronômetro (todas as semanas, todas as pessoas), inteiro;
 - **Média de minutos por m²** = minutos ÷ área de venda, 2 casas;
 - **Taxa de assertividade** = 1 ÷ versões, em %: inteiro sem casas ("100%", "50%") ou com 2 casas ("33,33%").
 
@@ -279,22 +286,63 @@ Nome do arquivo: `INDICADORES - EQUIPE PROJETO - NOVEMBRO SEMANA 03.pptx` (títu
 **Prazos**: grupos — Atrasados, Esta semana, Próximos 30 dias, Mais adiante, Sem prazo definido e (opcional, com caixa "Mostrar concluídos") Entregues / fora de andamento; filtro por disciplina.
 
 **Dados**:
-- Backup: "Exportar backup (.json)" e "Importar backup" (com confirmação, substitui os dados);
+- Banco de dados (só no modo com banco): mostra "Conectado como fulano@… N obra(s) no banco" e o botão "Enviar dados deste navegador para o banco" (migra obras do localStorage; mesmo id substitui, id novo acrescenta);
+- Backup: "Exportar backup (.json)" e "Importar backup" (no modo sem banco, substitui tudo; no modo com banco, acrescenta/atualiza as obras e mantém as demais da equipe — sempre com confirmação);
 - Relatórios: "Exportar planilha (.csv)" — uma linha por obra × disciplina, separador ";", com BOM UTF-8 para abrir no Excel, colunas: Código, Unidade, Tipo, Cidade, UF, Área total, Área de venda, Layout recebido, Status do projeto, Eng. responsável, Qtd. de ar, Máquinas 57.000 BTU, Máquinas 36.000 BTU, Prevenção, Disciplina, Etapa, Passos feitos, Progresso (%), Responsável, Prazo, Situação do prazo, Revisão (R00), Entregue em, Valor (R$);
+- Instalar como aplicativo (seção 13): instruções e botão "Instalar agora";
 - Prevenção: limite de área por estado (ocupação C-1) — um campo por estado ("MT · Mato Grosso"), placeholder "750 (a confirmar)", status "✓ confirmado" / "a confirmar" e link da norma; botão "Salvar limites";
 - Elétrico: tabela de circuitos padrão (área de texto, fonte monoespaçada) com "Salvar tabela" e "Restaurar padrão";
 - Engenheiros responsáveis pelas obras (um por linha) e Responsáveis (um por linha), cada um com "Salvar lista";
-- Dados de exemplo: "Carregar exemplos" e "Apagar todos os projetos" (com confirmação; mantém listas e configurações).
+- Dados de exemplo (só no modo sem banco): "Carregar exemplos"; e "Apagar todos os projetos" (com confirmação; mantém listas e configurações).
 
-## 12. Dados de exemplo
+Downloads (.pptx, .csv, .json): quando a página roda dentro do claude.ai (ambiente que bloqueia download comum) use o recurso de downloads da página; fora dele, use o download comum do navegador (link temporário). Numa IA interna da Gazin, basta o download comum.
 
-No primeiro acesso (localStorage vazio), carregue 4 obras de exemplo, claramente fictícias, com etapas variadas, prazos relativos a hoje e algumas sessões de cronômetro (algumas hoje, para aparecerem no relatório da semana). Sugestão:
+## 12. Banco de dados compartilhado (Supabase) — modo com login
+
+Com o Supabase configurado, as obras, os cronômetros e as listas ficam num banco online: toda a equipe vê os mesmos dados, em qualquer computador, e as telas abertas se atualizam sozinhas quando alguém salva. Cada pessoa entra com e-mail e senha. **Sem** o Supabase configurado, o sistema funciona como as seções 1 a 11 descrevem, só no navegador.
+
+**Configuração** — arquivo `supabase-config.js`:
+```js
+window.SUPABASE_URL = '';            // ex.: https://xxxx.supabase.co  (em branco = modo sem banco)
+window.SUPABASE_CHAVE_PUBLICA = '';  // chave "anon public" / "publishable"; NUNCA a "service_role"/"secret"
+```
+Quando os dois estão preenchidos e `window.supabase.createClient` existe, o sistema entra no modo com banco.
+
+**Tabelas** — arquivo `supabase/schema.sql`, para colar no SQL Editor do Supabase:
+- `projetos (id text primary key, dados jsonb, atualizado_em timestamptz, atualizado_por text)` — uma linha por obra; `dados` guarda a obra inteira (igual ao objeto do modelo de dados).
+- `configuracoes (chave text primary key, valor jsonb, atualizado_em timestamptz)` — linhas `equipe`, `engenheiros`, `config`.
+- **RLS (Row Level Security) ligado** nas duas, com políticas que permitem SELECT/INSERT/UPDATE/DELETE **somente para `authenticated`** (quem fez login). O papel `anon` não lê nem escreve.
+- As duas tabelas entram na publicação `supabase_realtime` (atualização em tempo real).
+
+**Login (tela cheia antes do sistema)**: cartão com a logo, "Gestão de Projetos", campos E-mail e Senha e botão "Entrar". Usa `supabase.auth.signInWithPassword`. Erro de senha → "E-mail ou senha incorretos."; outro erro → mensagem de conexão. Ao abrir, `auth.getSession()`: se já houver sessão, entra direto; senão mostra o login. Botão "Sair" no topo faz `auth.signOut()` e recarrega (pausando antes o cronômetro próprio). Os usuários são criados pelo administrador no painel do Supabase (Authentication → Users); o cadastro livre fica desligado.
+
+**Carga**: ao entrar, lê `projetos` e `configuracoes`, monta o `state` e mostra "Carregando as obras…". Se falhar, mostra uma mensagem pedindo para conferir a conexão e se as tabelas foram criadas.
+
+**Gravação**: `salvar()` no modo com banco agenda um envio (debounce ~400 ms) que manda **só o que mudou** desde a última sincronização (compara o JSON de cada obra): `upsert` das obras alteradas, `delete` das removidas, `upsert` das configurações alteradas. Cada obra enviada recebe um novo `_rev` (id aleatório) guardado num conjunto, para o próprio eco do tempo real ser ignorado. Indicador no topo: "● Salvando…" → "● Salvo"; em falha, "● Sem conexão: tentando de novo" e nova tentativa em ~10 s (e ao voltar a internet). Grava também ao reconectar.
+
+**Tempo real**: assina `postgres_changes` (evento `*`) das duas tabelas num canal. Ao chegar mudança de outra pessoa (ou outra aba): se o `_rev` for um que este navegador mandou, ignora; senão atualiza a obra/with configuração no `state` e re-renderiza (com um pequeno atraso para agrupar). Se a obra aberta na janela for a alterada, espelha o tempo e mostra "Fulano também alterou esta obra." Numa reconexão do canal, reenvia o que estava pendente e recarrega do banco.
+
+**Migração**: botão "Enviar dados deste navegador para o banco" lê o localStorage antigo e junta as obras (mesmo id substitui, id novo acrescenta; converte `tempo.rodando`/"local" para o e-mail de quem está logado).
+
+## 13. Instalar como aplicativo (PWA)
+
+O sistema é instalável, com ícone próprio e janela sem a barra do navegador (não precisa de loja de aplicativos).
+
+- **`manifest.webmanifest`**: `name` "Gestão de Projetos – Gazin Expansão", `short_name` "Gestão GZ", `display` "standalone", `theme_color` "#0e109c", `background_color` "#f3f5f9", `start_url`/`scope` "./", e ícones 192, 512 e 512 "maskable" (gerados a partir da logo: logo branca centrada sobre o azul `#0e109c`; o maskable com margem de ~15% para a área segura). No `index.html`: `<link rel="manifest">`, `<meta name="theme-color">`, `apple-touch-icon` (180) e as metas `apple-mobile-web-app-*`/`mobile-web-app-capable`.
+- **`sw.js`** (service worker): registrado em `http(s)`, guarda os arquivos do sistema (index, css, js, cidades, supabase-config, libs, ícones, manifest) num cache. Estratégia **rede primeiro, cache como reserva**: sempre tenta a versão nova online e atualiza o cache; sem internet, serve a cópia guardada (e o `index.html` como reserva da navegação). Não intercepta o Supabase nem o Google Fonts (só o mesmo domínio, método GET).
+- **Botão "Instalar"**: captura `beforeinstallprompt`, guarda o evento e mostra os botões "⬇ Instalar app" (topo), "⬇ Instalar como aplicativo" (tela de login) e "Instalar agora" (aba Dados); ao clicar, chama `prompt()`. Esconde os botões depois de instalado (`appinstalled` ou `display-mode: standalone`); a aba Dados mostra "Você já está usando o aplicativo instalado." No iPhone não há `beforeinstallprompt`: deixe as instruções (Safari → Compartilhar → Adicionar à Tela de Início).
+
+## 14. Dados de exemplo (modo sem banco)
+
+No primeiro acesso sem banco (localStorage vazio), carregue 4 obras de exemplo, claramente fictícias, com etapas variadas, prazos relativos a hoje e algumas sessões de cronômetro (algumas hoje, para aparecerem no relatório da semana). Sugestão:
 - GZ-26-001 · Loja nova – Av. Brasil · Campo Grande/MS · 1.250 / 980 m² · Eng. Juliano · ARQ, FAC e LAY entregues, CLI e PCI em andamento, ELE a fazer, CV em andamento;
 - GZ-26-002 · Reforma loja 218 · Cuiabá/MT · 620 / 540 m² · sem ARQ · CLI entregue, PCI atrasada;
 - GZ-26-003 · Loja nova – Centro · Porto Velho/RO · 1.480 / 1.150 m² · layout ainda não entregue (complementares aguardando);
 - GZ-26-004 · Ampliação loja 145 · Goiânia/GO · 900 / 700 m² · sem FAC e CV · PCI em revisão.
 
-## 13. Testes de aceite (confira antes de entregar)
+No modo com banco não carregue exemplos: o sistema começa vazio e os dados vêm do Supabase.
+
+## 15. Testes de aceite (confira antes de entregar)
 
 1. Área de venda 514 m² → "6,31" e "6 × 57.000 + 1 × 36.000 BTU"; 440 m² → 5,40 → 5 × 57.000 + 1 × 36.000; 480 m² → 5,89 → 6 × 57.000; 1.000 m² → 12,28 → 12 × 57.000.
 2. Máquinas: 5,20 → 5×57; 5,29 → 5×57; 5,30 → 5×57 + 1×36; 5,70 → 5×57 + 1×36; 5,71 → 6×57; 0,20 → 1×36; 0,80 → 1×57.
@@ -303,16 +351,18 @@ No primeiro acesso (localStorage vazio), carregue 4 obras de exemplo, claramente
 5. Escolher UF MS → 79 cidades sugeridas; trocar para MG com "Dourados" digitado → cidade apagada, 853 sugeridas.
 6. Obra só com Climatização, Prevenção e Elétrico marcados → as três começam em "A fazer". Obra com Layout marcado → as três ficam em "Aguardando layout"; marcar todos os passos do Layout e salvar → Layout "Entregue", data de layout gravada e as três em "A fazer".
 7. Marcar todos os passos de uma disciplina → "Entregue" com a data de hoje.
-8. Cronômetro: iniciar, esperar, pausar; recarregar a página → o tempo continua lá. Iniciar outro → o primeiro pausa. Lançar 30 min → total +30 min. Fechar a janela com Cancelar → o tempo não se perde. Não há como zerar.
+8. Cronômetro: iniciar, esperar, pausar; recarregar a página → o tempo continua lá. Iniciar outro do mesmo usuário → o primeiro dele pausa. Lançar 30 min → total +30 min. Fechar a janela com Cancelar → o tempo não se perde. Não há como zerar.
 9. Relatório: 3 linhas com 1, 2 e 1 versões e 240 min / 285,28 m², 480 min / 531,00 m², 660 min / 933,87 m² → min/m² 0,84 / 0,90 / 0,71 e taxas 100% / 50% / 100%; Total: versões 1,33, minutos 460,00, min/m² 0,82, taxa 83,33%; "Quantidade de projetos: 03 projetos".
 10. Média geral com Arquitetônico 83,33% (versões 1, 2, 1), Fachada 100% e Layout 77,78% (versões 3, 1, 1), demais sem linhas → Total 87,04% (a conta usa os valores sem arredondar: (0,8333 + 1 + 0,7778) ÷ 3).
 11. O .pptx baixado abre no PowerPoint com 11 slides de 20 × 11,25" e as tabelas no formato acima.
 12. No celular, nenhuma tela tem rolagem horizontal da página.
+13. (Modo com banco) Com `supabase-config.js` preenchido, o sistema abre na tela de login. Senha errada mostra o aviso; senha certa entra e carrega as obras do banco. Uma obra criada por uma pessoa aparece na tela de outra sem recarregar. Duas pessoas podem rodar o cronômetro da mesma disciplina ao mesmo tempo, cada uma a sua, e salvar a obra não apaga o cronômetro da outra. Recarregar mantém o login.
+14. (App) O navegador reconhece o sistema como instalável (manifesto e service worker válidos, sem erros) e ele abre mesmo sem internet (a partir do cache).
 
-## 14. Como entregar
+## 16. Como entregar
 
-- Entregue os arquivos completos (`index.html`, `styles.css`, `app.js`, `cidades.js`), cada um num bloco de código, sem omitir trechos ("..." ou "resto igual" não vale).
-- Se não couber numa resposta, divida em partes e avise no fim "Continua na parte X". Sugestão de ordem: Parte 1 — estrutura, cadastro, disciplinas, etapas, Projetos, Quadro, Prazos; Parte 2 — cálculos (seção 8); Parte 3 — cronômetro e relatório (seções 9 e 10); Parte 4 — Painel, Dados e exemplos.
-- No fim, liste o que foi feito, o que ficou de fora e como testar.
+- Entregue os arquivos completos (`index.html`, `styles.css`, `app.js`, `cidades.js`, `supabase-config.js`, `supabase/schema.sql`, `manifest.webmanifest`, `sw.js`), cada um num bloco de código, sem omitir trechos ("..." ou "resto igual" não vale). Os ícones do app e a logo podem ser descritos (gerados a partir da logo anexada).
+- Se não couber numa resposta, divida em partes e avise no fim "Continua na parte X". Sugestão de ordem: Parte 1 — estrutura, cadastro, disciplinas, etapas, Projetos, Quadro, Prazos; Parte 2 — cálculos (seção 8); Parte 3 — cronômetro e relatório (seções 9 e 10); Parte 4 — Painel, Dados, exemplos; Parte 5 — banco de dados (seção 12) e app (seção 13).
+- No fim, liste o que foi feito, o que ficou de fora e como testar. Se o Supabase não for usado, entregue só o modo sem banco e diga isso.
 
 `=================== FIM DO PROMPT ===================`
