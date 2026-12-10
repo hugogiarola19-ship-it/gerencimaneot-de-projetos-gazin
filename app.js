@@ -1719,10 +1719,46 @@ function ligarLogin() {
 }
 
 /* =========================================================
+   Aplicativo instalável (PWA)
+   ========================================================= */
+let pedidoInstalacao = null;
+
+function ligarAplicativo() {
+  // o service worker guarda os arquivos do sistema para abrir rápido e funcionar como app
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  const instalado = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  $('#app-instalado').hidden = !instalado;
+
+  const botoes = ['#btn-instalar', '#btn-instalar-dados', '#btn-instalar-login'];
+  const mostrarBotoes = v => botoes.forEach(b => { $(b).hidden = !v; });
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    pedidoInstalacao = e;
+    mostrarBotoes(true);
+  });
+  window.addEventListener('appinstalled', () => {
+    pedidoInstalacao = null;
+    mostrarBotoes(false);
+    toast('Aplicativo instalado.');
+  });
+  const instalar = async () => {
+    if (!pedidoInstalacao) return;
+    pedidoInstalacao.prompt();
+    await pedidoInstalacao.userChoice.catch(() => null);
+    pedidoInstalacao = null;
+    mostrarBotoes(false);
+  };
+  botoes.forEach(b => $(b).addEventListener('click', instalar));
+}
+
+/* =========================================================
    Inicialização
    ========================================================= */
 function init() {
   preencherFiltros();
+  ligarAplicativo();
 
   $$('.tab').forEach(b => b.addEventListener('click', () => mostrar(b.dataset.view)));
   $('#btn-novo').addEventListener('click', () => abrirProjeto(null));

@@ -341,3 +341,10 @@ code { background: #eef1f6; padding: 1px 4px; border-radius: 4px; font-size: 12p
 @media (max-width: 760px) {
   .usuario-topo { order: 2; }
 }
+
+/* ---------- aplicativo instalável ---------- */
+.passos-app { margin: 0 0 12px; padding-left: 18px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+.passos-app b { color: var(--texto); }
+@media (display-mode: standalone) {
+  #btn-instalar { display: none !important; }
+}

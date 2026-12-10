@@ -4,7 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gestão de Projetos Gazin</title>
-  <meta name="description" content="Gerenciamento de projetos complementares (elétrico, climatização e prevenção contra incêndio) das unidades Gazin.">
+  <meta name="description" content="Gestão dos projetos das obras da Gazin Expansão: arquitetônico, fachada, layout, climatização, prevenção, elétrico e comunicação visual.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0e109c">
+  <link rel="icon" type="image/png" href="assets/icones/favicon-32.png">
+  <link rel="apple-touch-icon" href="assets/icones/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Gestão GZ">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -27,6 +35,7 @@
       <button class="tab" data-view="dados">Dados</button>
     </nav>
     <button class="crono-topo" id="crono-topo" type="button" hidden></button>
+    <button class="crono-topo" id="btn-instalar" type="button" hidden>⬇ Instalar app</button>
     <div class="usuario-topo" id="usuario-topo" hidden>
       <span class="status-banco" id="status-banco"></span>
       <span class="usuario-email" id="usuario-email"></span>
@@ -125,6 +134,17 @@
           <p id="banco-info"></p>
           <p>Obras cadastradas antes, só neste navegador, podem ser enviadas para o banco. Obras com o mesmo código interno são atualizadas; as demais são acrescentadas.</p>
           <div class="row"><button class="btn" id="btn-enviar-local" type="button">Enviar dados deste navegador para o banco</button></div>
+        </div>
+        <div class="card" id="card-app">
+          <h2>Instalar como aplicativo</h2>
+          <p>O sistema pode ser instalado no celular ou no computador, com ícone próprio e janela sem a barra do navegador.</p>
+          <ul class="passos-app">
+            <li><b>Android (Chrome):</b> menu ⋮ → <b>Instalar app</b> (ou "Adicionar à tela inicial").</li>
+            <li><b>iPhone (Safari):</b> botão Compartilhar → <b>Adicionar à Tela de Início</b>.</li>
+            <li><b>Computador (Chrome ou Edge):</b> ícone de instalar no fim da barra de endereço, ou menu → <b>Instalar Gestão de Projetos</b>.</li>
+          </ul>
+          <div class="row"><button class="btn" id="btn-instalar-dados" type="button" hidden>Instalar agora</button></div>
+          <p class="hint" id="app-instalado" hidden>Você já está usando o aplicativo instalado.</p>
         </div>
         <div class="card">
           <h2>Backup</h2>
@@ -256,6 +276,7 @@
       <label>Senha<input type="password" id="login-senha" autocomplete="current-password" required></label>
       <p class="login-erro" id="login-erro" role="alert" hidden></p>
       <button class="btn primary" type="submit" id="btn-entrar">Entrar</button>
+      <button class="btn" type="button" id="btn-instalar-login" hidden>⬇ Instalar como aplicativo</button>
     </form>
   </div>
   <div class="tela-entrada" id="tela-carregando" hidden>

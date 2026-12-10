@@ -63,6 +63,15 @@ Sem os dados em `supabase-config.js`, o sistema funciona como antes, só no nave
 
 Cada pessoa tem o próprio cronômetro: duas pessoas podem cronometrar a mesma disciplina ao mesmo tempo, e cada sessão guarda quem trabalhou.
 
+## Instalar como aplicativo
+
+O sistema é um aplicativo instalável (PWA), com ícone próprio e janela sem a barra do navegador:
+- **Android (Chrome):** menu ⋮ → **Instalar app** (ou botão "⬇ Instalar app" no sistema);
+- **iPhone (Safari):** Compartilhar → **Adicionar à Tela de Início**;
+- **Computador (Chrome/Edge):** ícone de instalar na barra de endereço.
+
+Os arquivos ficam guardados no aparelho (`sw.js`), então o app abre rápido e sempre busca a versão mais nova quando há internet. Os dados continuam no banco.
+
 ## Onde ficam os dados
 
 Os dados ficam salvos no **navegador** (localStorage) do computador onde o sistema é usado. Ou seja:
@@ -77,6 +86,7 @@ No primeiro acesso o sistema carrega alguns projetos de exemplo; apague-os em **
 ```
 ├── index.html   # estrutura das telas
 ├── styles.css   # visual
+├── manifest.webmanifest, sw.js  # aplicativo instalável (ícones em assets/icones)
 ├── supabase-config.js  # endereço e chave pública do Supabase (em branco = só no navegador)
 ├── supabase/schema.sql  # tabelas do banco
 ├── cidades.js   # municípios (IBGE) dos estados de atuação, para o campo Cidade
