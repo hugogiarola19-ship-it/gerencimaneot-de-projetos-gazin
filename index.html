@@ -27,6 +27,11 @@
       <button class="tab" data-view="dados">Dados</button>
     </nav>
     <button class="crono-topo" id="crono-topo" type="button" hidden></button>
+    <div class="usuario-topo" id="usuario-topo" hidden>
+      <span class="status-banco" id="status-banco"></span>
+      <span class="usuario-email" id="usuario-email"></span>
+      <button class="btn-sair" id="btn-sair" type="button">Sair</button>
+    </div>
     <button class="btn primary" id="btn-novo">+ Novo projeto</button>
   </header>
 
@@ -115,6 +120,12 @@
 
     <section class="view" id="view-dados">
       <div class="grid-2">
+        <div class="card" id="card-banco" hidden>
+          <h2>Banco de dados</h2>
+          <p id="banco-info"></p>
+          <p>Obras cadastradas antes, só neste navegador, podem ser enviadas para o banco. Obras com o mesmo código interno são atualizadas; as demais são acrescentadas.</p>
+          <div class="row"><button class="btn" id="btn-enviar-local" type="button">Enviar dados deste navegador para o banco</button></div>
+        </div>
         <div class="card">
           <h2>Backup</h2>
           <p>Os dados ficam salvos neste navegador. Exporte um backup regularmente ou para levar para outro computador.</p>
@@ -236,8 +247,25 @@
     </form>
   </dialog>
 
+  <div class="tela-entrada" id="tela-login" hidden>
+    <form class="login-card" id="form-login">
+      <div class="login-topo"><img src="assets/logo-gazin-expansao.png" alt="Gazin Expansão" width="171" height="50"></div>
+      <h1>Gestão de Projetos</h1>
+      <p>Entre com o e-mail e a senha cadastrados pelo administrador.</p>
+      <label>E-mail<input type="email" id="login-email" autocomplete="username" required></label>
+      <label>Senha<input type="password" id="login-senha" autocomplete="current-password" required></label>
+      <p class="login-erro" id="login-erro" role="alert" hidden></p>
+      <button class="btn primary" type="submit" id="btn-entrar">Entrar</button>
+    </form>
+  </div>
+  <div class="tela-entrada" id="tela-carregando" hidden>
+    <div class="login-card"><p id="carregando-msg">Carregando as obras…</p></div>
+  </div>
+
   <div class="toast" id="toast" role="status"></div>
 
+  <script src="assets/vendor/supabase.js"></script>
+  <script src="supabase-config.js"></script>
   <script src="assets/vendor/pptxgen.bundle.js"></script>
   <script src="cidades.js"></script>
   <script src="app.js"></script>

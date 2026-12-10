@@ -180,6 +180,16 @@ const STORAGE_KEY = 'gazin-complementares-v2';
 /* =========================================================
    Estado e persistência
    ========================================================= */
+// Conexão com o banco (Supabase). Sem configuração, o sistema guarda tudo só neste navegador.
+const banco = {
+  cliente: null,            // cliente do Supabase depois do login
+  usuario: null,            // e-mail de quem entrou
+  sinc: new Map(),          // id do projeto → JSON da última versão igual à do banco
+  cfgSinc: new Map(),       // chave da configuração → JSON da última versão igual à do banco
+  revsEnviadas: new Set(),  // versões que este navegador enviou (para ignorar o próprio eco)
+  enviando: false, pendente: false, timer: null, retentativa: null, canal: null
+};
+
 let state = carregar();
 
 function estadoVazio() {
@@ -196,6 +206,7 @@ function carregar() {
 }
 
 function salvar() {
+  if (banco.cliente) { agendarEnvio(); return; }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (e) {
@@ -221,7 +232,7 @@ function normalizarEstado(s) {
 
 function novaDisciplina(ativa = true) {
   return { ativa, etapa: 0, prazo: '', responsavel: '', valor: '', revisao: 0, feitos: [], notas: '', entregueEm: '',
-    equipamentos: '', equipamentos36: '', classificacao: 'auto', circuitosAr: '', tempo: { sessoes: [], rodando: null } };
+    equipamentos: '', equipamentos36: '', classificacao: 'auto', circuitosAr: '', tempo: { sessoes: [], ativos: {} } };
 }
 
 function normalizarProjeto(p) {
@@ -234,6 +245,7 @@ function normalizarProjeto(p) {
     status: STATUS.includes(p.status) ? p.status : 'Ativo',
     drive: p.drive || '', contato: p.contato || '', engenheiro: p.engenheiro || '', obs: p.obs || '',
     criadoEm: p.criadoEm || new Date().toISOString(),
+    _rev: p._rev || '',
     historico: Array.isArray(p.historico) ? p.historico : [],
     disciplinas: {}
   };
@@ -242,9 +254,15 @@ function normalizarProjeto(p) {
     d.etapa = Math.min(Math.max(+d.etapa || 0, 0), ULTIMA_ETAPA);
     d.feitos = Array.isArray(d.feitos) ? d.feitos.filter(f => typeof f === 'string') : [];
     const t = d.tempo && typeof d.tempo === 'object' ? d.tempo : {};
+    // ativos: cronômetros rodando agora, um por pessoa (e-mail → início)
+    const ativos = {};
+    if (t.ativos && typeof t.ativos === 'object') {
+      Object.entries(t.ativos).forEach(([quem, ini]) => { if (typeof ini === 'string' && !isNaN(Date.parse(ini))) ativos[quem] = ini; });
+    }
+    if (typeof t.rodando === 'string' && !isNaN(Date.parse(t.rodando)) && !ativos[usuarioAtual()]) ativos[usuarioAtual()] = t.rodando; // formato antigo
     d.tempo = {
       sessoes: (Array.isArray(t.sessoes) ? t.sessoes : []).filter(s => s && !isNaN(Date.parse(s.ini)) && !isNaN(Date.parse(s.fim))),
-      rodando: typeof t.rodando === 'string' && !isNaN(Date.parse(t.rodando)) ? t.rodando : null
+      ativos
     };
     proj.disciplinas[id] = d;
   });
@@ -623,8 +641,8 @@ function renderQuadro() {
         <div class="meta"><span>${DISCIPLINAS[id].nome}</span>${p.uf ? `<span>· ${esc(p.cidade)}/${esc(p.uf)}</span>` : ''}
           ${p.status === 'Pausado' ? '<span class="tag st-Pausado">pausado</span>' : ''}</div>
         <div class="bar fina"><span style="width:${progresso(p, id)}%;background:${DISCIPLINAS[id].cor}"></span></div>
-        <div class="meta">${tagPrazo(p, d)}<span class="tag">✓ ${feitos}/${total}</span>${msNoPeriodo(d) > 0 || d.tempo.rodando
-          ? `<span class="tag crono-tag${d.tempo.rodando ? ' rodando' : ''}" data-crono-curto="${p.id}:${id}">⏱ ${fmtHoras(msNoPeriodo(d))}</span>` : ''}</div>
+        <div class="meta">${tagPrazo(p, d)}<span class="tag">✓ ${feitos}/${total}</span>${msNoPeriodo(d) > 0 || algumAtivo(d)
+          ? `<span class="tag crono-tag${algumAtivo(d) ? ' rodando' : ''}" data-crono-curto="${p.id}:${id}">⏱ ${fmtHoras(msNoPeriodo(d))}</span>` : ''}</div>
       </div>`;
       }).join('')}
     </div>`;
@@ -706,6 +724,11 @@ function renderPrazos() {
    Dados (backup, CSV, configurações)
    ========================================================= */
 function renderDados() {
+  $('#card-banco').hidden = !banco.cliente;
+  $('#btn-exemplo').hidden = !!banco.cliente;
+  if (banco.cliente) {
+    $('#banco-info').textContent = `Conectado como ${banco.usuario}. ${state.projetos.length} obra(s) no banco, compartilhadas com toda a equipe.`;
+  }
   $('#inp-equipe').value = state.equipe.join('\n');
   $('#inp-engenheiros').value = state.engenheiros.join('\n');
   $('#inp-circuitos').value = state.config.circuitos;
@@ -774,8 +797,16 @@ function importarJSON(file) {
       toast('Arquivo inválido. Escolha um backup .json exportado por este sistema.');
       return;
     }
-    if (!await confirmar(`Importar ${dados.projetos.length} projeto(s)? Os dados atuais deste navegador serão substituídos.`, 'Importar')) return;
-    state = dados;
+    if (banco.cliente) {
+      if (!await confirmar(`Importar ${dados.projetos.length} projeto(s) para o banco? Obras com o mesmo código interno serão substituídas; as demais obras da equipe continuam.`, 'Importar')) return;
+      juntarProjetos(dados.projetos);
+      state.equipe = dados.equipe;
+      state.engenheiros = dados.engenheiros;
+      state.config = dados.config;
+    } else {
+      if (!await confirmar(`Importar ${dados.projetos.length} projeto(s)? Os dados atuais deste navegador serão substituídos.`, 'Importar')) return;
+      state = dados;
+    }
     salvar();
     toast('Backup importado.');
     render();
@@ -1057,9 +1088,14 @@ function msNoPeriodo(d, ini = -Infinity, fim = Infinity) {
     if (y > x) ms += y - x;
   };
   d.tempo.sessoes.forEach(s => soma(Date.parse(s.ini), Date.parse(s.fim)));
-  if (d.tempo.rodando) soma(Date.parse(d.tempo.rodando), Date.now());
+  Object.values(d.tempo.ativos).forEach(ini => soma(Date.parse(ini), Date.now()));
   return ms;
 }
+
+function usuarioAtual() { return banco.usuario || 'local'; }
+function nomeCurto(quem) { return quem === 'local' ? 'este navegador' : String(quem).split('@')[0]; }
+function meuInicio(d) { return d.tempo.ativos[usuarioAtual()] || null; }
+function algumAtivo(d) { return Object.keys(d.tempo.ativos).length > 0; }
 
 function fmtCrono(ms) {
   const s = Math.floor(ms / 1000);
@@ -1072,16 +1108,19 @@ function fmtHoras(ms) {
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`;
 }
 
+/* O cronômetro rodando de quem está usando o sistema */
 function cronometroRodando() {
   for (const p of state.projetos) {
-    for (const id of DISC_IDS) if (p.disciplinas[id].tempo.rodando) return { p, id, d: p.disciplinas[id] };
+    for (const id of DISC_IDS) if (meuInicio(p.disciplinas[id])) return { p, id, d: p.disciplinas[id] };
   }
   return null;
 }
 
-function pausarSessao(d) {
-  d.tempo.sessoes.push({ ini: d.tempo.rodando, fim: new Date().toISOString() });
-  d.tempo.rodando = null;
+function pausarSessao(d, quem = usuarioAtual()) {
+  const ini = d.tempo.ativos[quem];
+  if (!ini) return;
+  d.tempo.sessoes.push({ ini, fim: new Date().toISOString(), por: quem });
+  delete d.tempo.ativos[quem];
 }
 
 /* Mantém a cópia em edição igual ao que está salvo */
@@ -1094,7 +1133,7 @@ function alternarCronometro(projId, id) {
   const p = state.projetos.find(x => x.id === projId);
   if (!p) return;
   const d = p.disciplinas[id];
-  if (d.tempo.rodando) {
+  if (meuInicio(d)) {
     pausarSessao(d);
   } else {
     const outro = cronometroRodando();
@@ -1103,7 +1142,7 @@ function alternarCronometro(projId, id) {
       espelharTempo(outro.p, outro.id);
       toast(`Pausado: ${outro.p.codigo || outro.p.nome} · ${DISCIPLINAS[outro.id].nome}`);
     }
-    d.tempo.rodando = new Date().toISOString();
+    d.tempo.ativos[usuarioAtual()] = new Date().toISOString();
   }
   espelharTempo(p, id);
   salvar();
@@ -1116,7 +1155,7 @@ function lancarTempo(projId, id, minutos) {
   if (!p || !(minutos > 0)) return;
   const fim = new Date();
   const ini = new Date(fim.getTime() - minutos * 60000);
-  p.disciplinas[id].tempo.sessoes.push({ ini: ini.toISOString(), fim: fim.toISOString(), manual: true });
+  p.disciplinas[id].tempo.sessoes.push({ ini: ini.toISOString(), fim: fim.toISOString(), manual: true, por: usuarioAtual() });
   const texto = `${DISCIPLINAS[id].nome}: ${minutos} min lançados no cronômetro`;
   registrar(p, texto);
   if (editando && editando.id === p.id) registrar(editando, texto);
@@ -1132,7 +1171,7 @@ function htmlCronometro(id) {
   const chave = `${editando.id}:${id}`;
   return `<div class="crono" data-crono-box="${chave}">
     <div class="crono-tempo" data-crono="${chave}">${fmtCrono(msNoPeriodo(editando.disciplinas[id]))}</div>
-    <div class="crono-info"><small>Tempo total, todas as versões</small><small data-crono-semana="${chave}"></small></div>
+    <div class="crono-info"><small>Tempo total, todas as versões</small><small data-crono-semana="${chave}"></small><small class="crono-outros" data-crono-outros="${chave}"></small></div>
     ${salvo ? `<button type="button" class="btn crono-btn" data-crono-toggle="${id}">▶ Iniciar</button>
       <details class="crono-manual"><summary>Lançar tempo</summary>
         <input type="number" min="1" step="1" placeholder="min" data-crono-min="${id}" aria-label="Minutos a lançar">
@@ -1160,9 +1199,14 @@ function atualizarCronometros() {
     const x = achar(el.dataset.crono);
     if (!x) return;
     el.textContent = fmtCrono(msNoPeriodo(x.d));
-    el.closest('.crono').classList.toggle('rodando', !!x.d.tempo.rodando);
+    el.closest('.crono').classList.toggle('rodando', algumAtivo(x.d));
     const btn = el.closest('.crono').querySelector('[data-crono-toggle]');
-    if (btn) btn.textContent = x.d.tempo.rodando ? '⏸ Pausar' : '▶ Iniciar';
+    if (btn) btn.textContent = meuInicio(x.d) ? '⏸ Pausar' : '▶ Iniciar';
+  });
+  $$('[data-crono-outros]').forEach(el => {
+    const x = achar(el.dataset.cronoOutros);
+    const outros = x ? Object.keys(x.d.tempo.ativos).filter(q => q !== usuarioAtual()) : [];
+    el.textContent = outros.length ? `Rodando também com: ${outros.map(nomeCurto).join(', ')}` : '';
   });
   $$('[data-crono-semana]').forEach(el => {
     const x = achar(el.dataset.cronoSemana);
@@ -1443,6 +1487,238 @@ function exemplos() {
 }
 
 /* =========================================================
+   Banco de dados (Supabase): login, carga, gravação e tempo real
+   ========================================================= */
+function bancoConfigurado() {
+  return !!(window.SUPABASE_URL && window.SUPABASE_CHAVE_PUBLICA && window.supabase?.createClient);
+}
+
+function statusBanco(tipo) {
+  const el = $('#status-banco');
+  const textos = { salvo: 'Salvo', salvando: 'Salvando…', erro: 'Sem conexão: tentando de novo', conectando: 'Conectando…' };
+  el.textContent = textos[tipo] || '';
+  el.className = 'status-banco ' + tipo;
+}
+
+function agendarEnvio() {
+  statusBanco('salvando');
+  clearTimeout(banco.timer);
+  banco.timer = setTimeout(enviarAlteracoes, 400);
+}
+
+/* Envia só o que mudou desde a última sincronização */
+async function enviarAlteracoes() {
+  if (!banco.cliente) return;
+  if (banco.enviando) { banco.pendente = true; return; }
+  banco.enviando = true;
+  clearTimeout(banco.retentativa);
+  try {
+    const agora = new Date().toISOString();
+    const linhas = [], jsons = new Map();
+    state.projetos.forEach(p => {
+      if (banco.sinc.get(p.id) === JSON.stringify(p)) return;
+      p._rev = uid();
+      banco.revsEnviadas.add(p._rev);
+      const json = JSON.stringify(p);
+      jsons.set(p.id, json);
+      linhas.push({ id: p.id, dados: JSON.parse(json), atualizado_em: agora, atualizado_por: banco.usuario });
+    });
+    const ids = new Set(state.projetos.map(p => p.id));
+    const apagar = [...banco.sinc.keys()].filter(id => !ids.has(id));
+    const cfg = { equipe: state.equipe, engenheiros: state.engenheiros, config: state.config };
+    const cfgLinhas = Object.entries(cfg).filter(([k, v]) => banco.cfgSinc.get(k) !== JSON.stringify(v))
+      .map(([k, v]) => ({ chave: k, valor: JSON.parse(JSON.stringify(v)), atualizado_em: agora }));
+
+    if (linhas.length) {
+      const { error } = await banco.cliente.from('projetos').upsert(linhas);
+      if (error) throw error;
+      jsons.forEach((json, id) => banco.sinc.set(id, json));
+    }
+    if (apagar.length) {
+      const { error } = await banco.cliente.from('projetos').delete().in('id', apagar);
+      if (error) throw error;
+      apagar.forEach(id => banco.sinc.delete(id));
+    }
+    if (cfgLinhas.length) {
+      const { error } = await banco.cliente.from('configuracoes').upsert(cfgLinhas);
+      if (error) throw error;
+      cfgLinhas.forEach(l => banco.cfgSinc.set(l.chave, JSON.stringify(l.valor)));
+    }
+    statusBanco('salvo');
+  } catch (err) {
+    console.error('Falha ao salvar no banco', err);
+    statusBanco('erro');
+    banco.retentativa = setTimeout(enviarAlteracoes, 10000);
+  } finally {
+    banco.enviando = false;
+    if (banco.pendente) { banco.pendente = false; enviarAlteracoes(); }
+  }
+}
+
+async function carregarDoBanco() {
+  const [proj, cfg] = await Promise.all([
+    banco.cliente.from('projetos').select('id, dados'),
+    banco.cliente.from('configuracoes').select('chave, valor')
+  ]);
+  if (proj.error) throw proj.error;
+  if (cfg.error) throw cfg.error;
+  const c = Object.fromEntries(cfg.data.map(l => [l.chave, l.valor]));
+  state = normalizarEstado({
+    equipe: c.equipe || [...EQUIPE_PADRAO], engenheiros: c.engenheiros || [...ENGENHEIROS_PADRAO],
+    config: { ...(c.config || {}), equipePadrao: true }, projetos: proj.data.map(l => l.dados)
+  });
+  banco.sinc.clear();
+  state.projetos.forEach(p => banco.sinc.set(p.id, JSON.stringify(p)));
+  banco.cfgSinc.clear();
+  ['equipe', 'engenheiros', 'config'].forEach(k => { if (c[k] !== undefined) banco.cfgSinc.set(k, JSON.stringify(state[k])); });
+}
+
+let renderPendente = null;
+function renderSuave() {
+  clearTimeout(renderPendente);
+  renderPendente = setTimeout(() => { render(); atualizarCronometros(); }, 200);
+}
+
+/* Mudança feita por outra pessoa (ou por outra aba) */
+function receberProjeto(payload) {
+  if (payload.eventType === 'DELETE') {
+    const id = payload.old?.id;
+    if (!id) return;
+    state.projetos = state.projetos.filter(p => p.id !== id);
+    banco.sinc.delete(id);
+    renderSuave();
+    return;
+  }
+  const dados = payload.new?.dados;
+  if (!dados || banco.revsEnviadas.has(dados._rev)) return;
+  const p = normalizarProjeto(dados);
+  const i = state.projetos.findIndex(x => x.id === p.id);
+  if (i >= 0) state.projetos[i] = p; else state.projetos.push(p);
+  banco.sinc.set(p.id, JSON.stringify(p));
+  if (editando && editando.id === p.id && $('#dlg').open) {
+    DISC_IDS.forEach(id => espelharTempo(p, id));
+    toast(`${nomeCurto(payload.new.atualizado_por || '')} também alterou esta obra.`);
+  }
+  renderSuave();
+}
+
+function receberConfiguracao(payload) {
+  const l = payload.new;
+  if (!l || !['equipe', 'engenheiros', 'config'].includes(l.chave)) return;
+  if (banco.cfgSinc.get(l.chave) === JSON.stringify(l.valor)) return;
+  state[l.chave] = l.chave === 'config' ? { ...state.config, ...l.valor } : l.valor;
+  banco.cfgSinc.set(l.chave, JSON.stringify(state[l.chave]));
+  renderSuave();
+}
+
+function assinarTempoReal() {
+  let primeira = true;
+  banco.canal = banco.cliente.channel('gestao-projetos')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'projetos' }, receberProjeto)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'configuracoes' }, receberConfiguracao)
+    .subscribe(async st => {
+      if (st !== 'SUBSCRIBED') return;
+      // depois de uma queda de conexão, busca o que mudou enquanto estava fora
+      if (!primeira && !banco.enviando && !banco.pendente) {
+        await enviarAlteracoes();
+        try { await carregarDoBanco(); renderSuave(); } catch (e) { console.error(e); }
+      }
+      primeira = false;
+    });
+}
+
+/* Junta obras vindas de um backup ou deste navegador: mesmo id substitui, id novo acrescenta */
+function juntarProjetos(lista) {
+  lista.forEach(p => {
+    const n = normalizarProjeto(p);
+    DISC_IDS.forEach(id => {
+      const at = n.disciplinas[id].tempo.ativos;
+      if (at.local) { at[usuarioAtual()] = at[usuarioAtual()] || at.local; delete at.local; }
+    });
+    const i = state.projetos.findIndex(x => x.id === n.id);
+    if (i >= 0) state.projetos[i] = n; else state.projetos.push(n);
+  });
+}
+
+async function enviarDadosLocais() {
+  let local;
+  try { local = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { local = null; }
+  const lista = local && Array.isArray(local.projetos) ? local.projetos : [];
+  if (!lista.length) { toast('Não há obras salvas só neste navegador.'); return; }
+  if (!await confirmar(`Enviar ${lista.length} obra(s) deste navegador para o banco? Elas passam a aparecer para toda a equipe.`, 'Enviar')) return;
+  juntarProjetos(lista);
+  salvar();
+  toast(`${lista.length} obra(s) enviadas para o banco.`);
+  render();
+}
+
+function mostrarTela(id) {
+  ['#tela-login', '#tela-carregando'].forEach(s => { $(s).hidden = s !== id; });
+}
+
+async function entrar(session) {
+  banco.usuario = session.user.email;
+  mostrarTela('#tela-carregando');
+  $('#carregando-msg').textContent = 'Carregando as obras…';
+  try {
+    await carregarDoBanco();
+  } catch (err) {
+    console.error(err);
+    $('#carregando-msg').textContent = 'Não foi possível ler o banco de dados. Confira a conexão e se as tabelas foram criadas (supabase/schema.sql), depois recarregue a página.';
+    return;
+  }
+  mostrarTela(null);
+  $('#usuario-topo').hidden = false;
+  $('#usuario-email').textContent = nomeCurto(banco.usuario);
+  $('#usuario-email').title = banco.usuario;
+  statusBanco('salvo');
+  if (!banco.cfgSinc.size) salvar();   // primeiro uso: grava as listas e configurações padrão
+  assinarTempoReal();
+  render();
+  atualizarCronometros();
+}
+
+async function iniciarBanco() {
+  banco.cliente = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_CHAVE_PUBLICA);
+  state = estadoVazio();
+  mostrarTela('#tela-carregando');
+  const { data } = await banco.cliente.auth.getSession();
+  if (data?.session) { entrar(data.session); return; }
+  mostrarTela('#tela-login');
+  $('#login-email').focus();
+}
+
+function ligarLogin() {
+  $('#form-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    const erro = $('#login-erro');
+    erro.hidden = true;
+    $('#btn-entrar').disabled = true;
+    $('#btn-entrar').textContent = 'Entrando…';
+    const { data, error } = await banco.cliente.auth.signInWithPassword({
+      email: $('#login-email').value.trim(), password: $('#login-senha').value
+    });
+    $('#btn-entrar').disabled = false;
+    $('#btn-entrar').textContent = 'Entrar';
+    if (error) {
+      erro.textContent = /invalid/i.test(error.message) ? 'E-mail ou senha incorretos.' : 'Não foi possível entrar. Confira a conexão e tente de novo.';
+      erro.hidden = false;
+      return;
+    }
+    $('#login-senha').value = '';
+    entrar(data.session);
+  });
+  $('#btn-sair').addEventListener('click', async () => {
+    const meu = cronometroRodando();
+    if (meu) { pausarSessao(meu.d); salvar(); await enviarAlteracoes(); }
+    await banco.cliente.auth.signOut();
+    location.reload();
+  });
+  $('#btn-enviar-local').addEventListener('click', enviarDadosLocais);
+  window.addEventListener('online', () => enviarAlteracoes());
+}
+
+/* =========================================================
    Inicialização
    ========================================================= */
 function init() {
@@ -1504,7 +1780,10 @@ function init() {
     mostrar('painel');
   });
   $('#btn-limpar').addEventListener('click', async () => {
-    if (!await confirmar('Apagar TODOS os projetos deste navegador? Exporte um backup antes se precisar.', 'Apagar projetos')) return;
+    const texto = banco.cliente
+      ? 'Apagar TODOS os projetos do banco? Eles somem para toda a equipe. Exporte um backup antes se precisar.'
+      : 'Apagar TODOS os projetos deste navegador? Exporte um backup antes se precisar.';
+    if (!await confirmar(texto, 'Apagar projetos')) return;
     state = { ...estadoVazio(), equipe: state.equipe, engenheiros: state.engenheiros, config: state.config };
     salvar();
     toast('Projetos apagados.');
@@ -1544,6 +1823,13 @@ function init() {
 
   // dentro de outra página (ex.: pré-visualização) o navegador bloqueia a impressão
   if (window.self !== window.top) $('#btn-imprimir').hidden = true;
+
+  // com o banco configurado, o sistema abre pelo login e os dados vêm do Supabase
+  if (bancoConfigurado()) {
+    ligarLogin();
+    iniciarBanco();
+    return;
+  }
 
   // primeira visita: carrega exemplos para o sistema não abrir vazio
   if (!localStorage.getItem(STORAGE_KEY)) {

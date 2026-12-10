@@ -49,6 +49,20 @@ Passos, etapas e fórmulas ficam no topo de `app.js`.
 - Versões = revisão + 1 (o campo "Revisão nº" de cada disciplina; ao arrastar um cartão para "Revisão / ajustes" ele soma uma revisão).
 - A apresentação é gerada no navegador com a biblioteca PptxGenJS (MIT), guardada em `assets/vendor/`. Na página publicada no claude.ai os arquivos (.pptx, .csv, .json) são entregues pelo recurso de downloads da página, com uma confirmação antes de salvar.
 
+## Banco de dados compartilhado (Supabase)
+
+Com o Supabase configurado, as obras, os cronômetros e as listas ficam num banco online: toda a equipe vê os mesmos dados, em qualquer computador, e as telas abertas se atualizam sozinhas quando alguém salva. Cada pessoa entra com e-mail e senha.
+
+1. Crie um projeto em https://supabase.com (plano gratuito).
+2. Em **SQL Editor → New query**, cole o conteúdo de `supabase/schema.sql` e clique em **Run**. Isso cria as tabelas `projetos` e `configuracoes`, libera o acesso só para quem tem login e liga a atualização em tempo real.
+3. Em **Authentication → Sign In / Providers**, desligue **Allow new users to sign up** (só o administrador cria contas).
+4. Em **Authentication → Users → Add user → Create new user**, cadastre o e-mail e a senha de cada pessoa da equipe, com **Auto Confirm User** marcado.
+5. Em **Project Settings → API** (ou **API Keys**), copie o **Project URL** e a chave pública (**anon public** / **publishable**) para `supabase-config.js`. Nunca use a chave `service_role` / `secret` no site.
+
+Sem os dados em `supabase-config.js`, o sistema funciona como antes, só no navegador. Obras cadastradas antes nesse modo podem ser levadas para o banco em **Dados → Enviar dados deste navegador para o banco**.
+
+Cada pessoa tem o próprio cronômetro: duas pessoas podem cronometrar a mesma disciplina ao mesmo tempo, e cada sessão guarda quem trabalhou.
+
 ## Onde ficam os dados
 
 Os dados ficam salvos no **navegador** (localStorage) do computador onde o sistema é usado. Ou seja:
@@ -63,6 +77,8 @@ No primeiro acesso o sistema carrega alguns projetos de exemplo; apague-os em **
 ```
 ├── index.html   # estrutura das telas
 ├── styles.css   # visual
+├── supabase-config.js  # endereço e chave pública do Supabase (em branco = só no navegador)
+├── supabase/schema.sql  # tabelas do banco
 ├── cidades.js   # municípios (IBGE) dos estados de atuação, para o campo Cidade
 ├── app.js       # lógica, fluxo de cada disciplina, cálculos e persistência
 ├── assets/      # logo Gazin Expansão e biblioteca PptxGenJS (vendor/)
